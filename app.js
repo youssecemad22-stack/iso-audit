@@ -158,7 +158,7 @@ if (CFG.mode === 'demo') {
 
 /* ---------------- helpers ---------------- */
 S.showLegacy=localStorage.getItem('audit_show_legacy')==='1';
-function prep(d){ if(S.showLegacy) return d; const ps=new Set((d.sites||[]).filter(x=>x.process_mode).map(x=>x.id)); if(!ps.size) return d; const proc=new Set((d.departments||[]).filter(x=>x.kind==='process').map(x=>x.id)); const hide=r=>ps.has(r.site_id)&&!proc.has(r.department_id); const aud=d.audits.filter(a=>!hide(a)); const ids=new Set(aud.map(a=>a.id)); return Object.assign({},d,{audits:aud,findings:d.findings.filter(f=>ids.has(f.audit_id)),cars:d.cars.filter(c=>!hide(c)),audit_plan:(d.audit_plan||[]).filter(c=>!hide(c))}); }
+function prep(d){ return d; }
 const D = () => S.data;
 const byId = (tb,id) => (D()[tb]||[]).find(x=>x.id===id);
 const role = () => S.profile && S.profile.role;
@@ -188,7 +188,7 @@ function nextCarNo(siteId,depId){
   return pre+String(mx+1).padStart(2,'0');
 }
 function scopedSites(){ const p=S.profile; return D().sites.filter(s=>role()==='owner'||!p.site_id||s.id===p.site_id); }
-const depAt=(d,sid)=>{ if(sid&&!S.showLegacy){ const st=(S.data&&S.data.sites||[]).find(x=>x.id==+sid); if(st&&st.process_mode&&d.kind!=='process') return false; } return !sid||!d.site_ids||!d.site_ids.length||d.site_ids.includes(+sid); };
+const depAt=(d,sid)=>{ if(sid){ const st=(S.data&&S.data.sites||[]).find(x=>x.id==+sid); if(st&&st.process_mode&&d.kind!=='process') return false; } return !sid||!d.site_ids||!d.site_ids.length||d.site_ids.includes(+sid); };
 function scopedDeps(){ const p=S.profile; return D().departments.filter(d=>!(role()==='dept_manager'&&p.department_id)||d.id===p.department_id); }
 function filtered(){
   const f=S.filters; const inM=iso=>(!f.from||monthKey(iso)>=f.from)&&(!f.to||monthKey(iso)<=f.to);
@@ -286,13 +286,14 @@ function reportsView(){
   }).join('');
   return layout(`<div class="spread"><h1>Internal audit reports</h1>${canAudit()?`<a class="btn acc" href="#/audit/new">+ ${t('newAudit')}</a>`:''}</div>
   <p class="s" style="margin-top:-6px">Every audit report, by site and department. Open any of them to print or save as PDF.</p>
-  <div class="card scroll">${body?`<table class="t"><thead><tr><th>Department</th><th>Audit date</th><th>Points</th><th>Compliant</th><th>Non-comp.</th><th>N/A</th><th>Open CARs</th><th>Signatures</th><th class="noprint"></th></tr></thead><tbody>${body}</tbody></table>`:`<div class="empty">${t('none')}</div>`}</div><p class="s noprint" style="color:var(--mut)">${S.showLegacy?'Showing archived department-based data too.':'Older department-based audits and CARs for processes-mode sites are kept safely and hidden.'} <a href="#" data-a="legacy">${S.showLegacy?'Hide archived data':'Show archived data'}</a></p>`);
+  <div class="card scroll">${body?`<table class="t"><thead><tr><th>Department</th><th>Audit date</th><th>Points</th><th>Compliant</th><th>Non-comp.</th><th>N/A</th><th>Open CARs</th><th>Signatures</th><th class="noprint"></th></tr></thead><tbody>${body}</tbody></table>`:`<div class="empty">${t('none')}</div>`}</div>`);
 }
 function auditsView(){
   const {audits}=filtered(); audits.sort((a,b)=>b.audit_date.localeCompare(a.audit_date)||b.id-a.id);
   return layout(`<div class="spread"><h1>${t('audits')}</h1>${canAudit()?`<a class="btn acc" href="#/audit/new">+ ${t('newAudit')}</a>`:''}</div>${filterBar()}
   <div class="card scroll">${audits.length?`<table class="t"><thead><tr><th>${t('date')}</th><th>${t('site')}</th><th>${t('dept')}</th><th>${t('auditor')}</th><th>${t('points')}</th><th>${t('kNC')}</th><th></th></tr></thead><tbody>${audits.map(a=>{const fs=D().findings.filter(x=>x.audit_id===a.id);const n=fs.filter(x=>x.result==='minor'||x.result==='major').length;return `<tr class="click" data-go="#/audit/${a.id}"><td>${fmt(a.audit_date)}</td><td>${esc(siteLabel(byId('sites',a.site_id)))}</td><td>${esc(depName(a.department_id))}</td><td>${esc(a.auditor_name)}</td><td>${fs.filter(x=>x.result!=='na').length}</td><td>${n}</td><td><a href="#/doc/audit/${a.id}" data-stop>PDF</a></td></tr>`;}).join('')}</tbody></table>`:`<div class="empty">${t('none')}</div>`}</div>`);
 }
+const isTplAudit=(a,fs)=>{ const d=byId('departments',a.department_id)||{}; return d.kind==='process'||!!d.template||fs.some(f=>f.section!=null||f.comment!=null||f.result==='na'); };
 function tplRows(dep){ const rows=[]; let sec=''; String(dep&&dep.template||'').split(/\r?\n/).map(x=>x.trim()).filter(Boolean).forEach(l=>{ if(l.startsWith('#')){ sec=l.replace(/^#+\s*/,''); return; } rows.push({_k:Math.random(),tpl:true,section:sec,audit_point:l,iso_refs:'',result:'',comment:'',corrective_action:'',responsible:dep.name,due_date:''}); }); return rows; }
 function tplRowHtml(r,i,ro,prev){
   const st=r.result||''; const hd=(r.section&&(!prev||!prev.tpl||prev.section!==r.section))?`<div class="tsec">${esc(r.section)}</div>`:'';
@@ -305,7 +306,7 @@ function newRow(dep,auditDate){ return {_k:Math.random(),audit_point:'',iso_refs
 function auditFormView(id){
   if(!S.draft||S.draft.key!==id){
     if(id==='new'){ const sites=scopedSites(),deps=scopedDeps(); S.draft={key:id,site_id:(sites.length===1?sites[0].id:(S.filters.site?+S.filters.site:'')),department_id:(deps.length===1?deps[0].id:(S.filters.dep?+S.filters.dep:'')),audit_date:today(),auditor_name:S.profile.full_name||'',rows:[]}; { const dp=byId('departments',S.draft.department_id); const tr=dp&&dp.template?tplRows(dp):[]; S.draft.rows=tr.length?tr:[newRow(dp,S.draft.audit_date)]; } }
-    else { const a=byId('audits',+id); if(!a) return layout(`<div class="empty">${t('none')}</div>`); S.draft={key:id,id:a.id,site_id:a.site_id,department_id:a.department_id,audit_date:a.audit_date,auditor_name:a.auditor_name||'',rows:D().findings.filter(f=>f.audit_id===a.id).sort((x,y)=>(x.sn||0)-(y.sn||0)).map(f=>Object.assign({_k:Math.random(),tpl:(f.section!=null||f.comment!=null||f.result==='na')},f))}; }
+    else { const a=byId('audits',+id); if(!a) return layout(`<div class="empty">${t('none')}</div>`); S.draft={key:id,id:a.id,site_id:a.site_id,department_id:a.department_id,audit_date:a.audit_date,auditor_name:a.auditor_name||'',rows:D().findings.filter(f=>f.audit_id===a.id).sort((x,y)=>(x.sn||0)-(y.sn||0)).map(f=>Object.assign({_k:Math.random(),tpl:isTplAudit(a,[f])},f))}; }
   }
   const d=S.draft, ro=!canAudit();
   const hdr=`<div class="card"><div class="row"><label class="f">${t('site')}<select data-d="site_id" ${ro||d.id?'disabled':''}><option value="">—</option>${scopedSites().map(s=>`<option value="${s.id}" ${d.site_id===s.id?'selected':''}>${esc(s.name)}</option>`).join('')}</select></label>
@@ -418,14 +419,29 @@ function planCellHtml(s,d,y,q){
   if(!canPlan()) return `<td class="pc${od?' od':''}"><span class="pcm">${dv?`<i class="dot ${od?'dot-over':'dot-plan'}"></i>${monthName(dv)}`:(od?'<i class="dot dot-over"></i>':'')}</span></td>`;
   return `<td class="pc${od?' od':''}"><select class="mpick${dv?' has':''}" data-plan="${s.id}|${d.id}|${y}|${q}" title="${ttl}"><option value="">—</option>${mo.map(v=>`<option value="${v}" ${dv===v?'selected':''}>${monthName(v)}</option>`).join('')}</select></td>`;
 }
+function ppEff(sid,did,y,m){ const r=(D().process_plan||[]).find(x=>x.site_id===sid&&x.department_id===did&&x.year===y&&x.month===m); const man=r?r.status:''; const ym=y+'-'+String(m).padStart(2,'0'); const au=D().audits.some(a=>a.site_id===sid&&a.department_id===did&&a.audit_date.slice(0,7)===ym); if(!man&&au) return 'done'; if((man==='planned'||man==='inprogress')&&monthEnd(ym+'-01')<today()) return 'overdue'; return man; }
 function planMatrix(){
   const f=S.filters, cq=qOf(today()), y=S.planYear||cq.y, q=S.planQ||cq.q;
-  const sites=scopedSites().filter(x=>!f.site||x.id==f.site), deps=scopedDeps().filter(d=>!f.dep||d.id==f.dep);
-  const st=planStats(y,q,planPairs()); const p=pct(st.done,st.total);
-  const cell=(s,d)=>{ if(!depAt(d,s.id)) return '<td class="pc"><span class="dot dot-na"></span><span class="pc-na">–</span></td>'; return planCellHtml(s,d,y,q); };
-  return `<div class="card"><div class="spread"><h2 style="margin:0">Audit plan · Q${q} ${y}</h2><div class="row"><label class="f" style="min-width:90px">Quarter<select data-pq="1">${[1,2,3,4].map(v=>`<option value="${v}" ${v===q?'selected':''}>Q${v}</option>`).join('')}</select></label><a class="btn sm sec" href="#/plan">Open plan</a></div></div>
-  <p class="s" style="color:var(--mut)">${st.total?`${st.done} of ${st.total} done (${p}%) · ${st.planned} planned · ${st.overdue} overdue`:'This quarter is not tracked.'}</p>
-  ${planLegend()}<div class="scroll"><table class="t plan"><thead><tr><th>${t('site')}</th>${deps.map(d=>`<th style="text-align:start">${esc(d.name)}</th>`).join('')}</tr></thead><tbody>${sites.map(s=>`<tr><td><b>${esc(s.name)}</b></td>${deps.map(d=>cell(s,d)).join('')}</tr>`).join('')}</tbody></table></div></div>`;
+  const allS=scopedSites().filter(x=>!f.site||x.id==f.site);
+  const psites=allS.filter(x=>x.process_mode), lsites=allS.filter(x=>!x.process_mode);
+  const procs=D().departments.filter(d=>d.kind==='process'&&(!f.dep||d.id==f.dep)).sort((a,b)=>(a.sort||0)-(b.sort||0));
+  const ms=[0,1,2].map(i=>(q-1)*3+i+1);
+  let pHtml='';
+  if(psites.length&&procs.length){
+    let tot=0,dn=0; const head=psites.map(s=>{ let d1=0,t1=0; procs.filter(d=>depAt(d,s.id)).forEach(d=>ms.forEach(m=>{ const e=ppEff(s.id,d.id,y,m); if(e){t1++; if(e==='done')d1++;} })); tot+=t1; dn+=d1; return `<th class="pmh">${esc(s.name)}<small>${t1?`${d1}/${t1} done`:'nothing set'}</small></th>`; }).join('');
+    const rows=procs.map(d=>`<tr><td class="pmname">${esc(d.name)}</td>${psites.map(s=>{ if(!depAt(d,s.id)) return '<td class="pmc">-</td>'; return `<td class="pmc">${ms.map(m=>{ const e=ppEff(s.id,d.id,y,m); const lab=e==='overdue'?'Overdue':((PP_ST.find(x=>x[0]===e)||[0,'Not set'])[1]); return `<span class="pmini ${e?'pp-'+e:''}" title="${MONTHS[m-1]}: ${lab}">${MON3[m-1].slice(0,3)}</span>`; }).join('')}</td>`; }).join('')}</tr>`).join('');
+    pHtml=`<p class="s" style="color:var(--mut)">Edge processes, ${MONTHS[ms[0]-1]} to ${MONTHS[ms[2]-1]}: ${tot?`${dn} of ${tot} set months done`:'no months set yet in the plan'}. Set statuses in Audit Plan.</p>
+    <div class="pplegend">${PP_ST.map(x=>`<span><i class="ppb pp-${x[0]}"></i>${x[1]}</span>`).join('')}<span><i class="ppb pp-overdue"></i>Overdue</span></div>
+    <div class="scroll"><table class="t pmtable"><thead><tr><th style="text-align:start">Process</th>${head}</tr></thead><tbody>${rows}</tbody></table></div>`;
+  }
+  let lHtml='';
+  if(lsites.length){
+    const deps=scopedDeps().filter(d=>d.kind!=='process'&&(!f.dep||d.id==f.dep)&&lsites.some(s=>depAt(d,s.id)));
+    const pairs=planPairs(); const st=planStats(y,q,pairs); const p=pct(st.done,st.total);
+    const cell=(s,d)=>{ if(!depAt(d,s.id)) return '<td class="pc"><span class="pc-na">–</span></td>'; return planCellHtml(s,d,y,q); };
+    if(deps.length) lHtml=`<h3 style="margin:18px 0 4px">Other sites</h3><p class="s" style="color:var(--mut)">${st.total?`${st.done} of ${st.total} done (${p}%) · ${st.planned} planned · ${st.overdue} overdue`:'This quarter is not tracked.'}</p>${planLegend()}<div class="scroll"><table class="t plan dashplan"><thead><tr><th>${t('site')}</th>${deps.map(d=>`<th class="dh">${esc(d.name)}</th>`).join('')}</tr></thead><tbody>${lsites.map(s=>`<tr><td><b>${esc(s.name)}</b></td>${deps.map(d=>cell(s,d)).join('')}</tr>`).join('')}</tbody></table></div>`;
+  }
+  return `<div class="card"><div class="spread"><h2 style="margin:0">Audit plan · Q${q} ${y}</h2><div class="row"><label class="f" style="min-width:90px">Quarter<select data-pq="1">${[1,2,3,4].map(v=>`<option value="${v}" ${v===q?'selected':''}>Q${v}</option>`).join('')}</select></label><a class="btn sm sec" href="#/plan">Open plan</a></div></div>${pHtml}${lHtml}</div>`;
 }
 
 /* ---------------- dashboard visuals ---------------- */
@@ -457,7 +473,7 @@ function ageingHtml(open){
 function heatmapHtml(findings){
   const f=S.filters, sites=scopedSites().filter(x=>!f.site||x.id==f.site), deps=scopedDeps().filter(d=>!f.dep||d.id==f.dep);
   const val={}; findings.forEach(x=>{ const a=byId('audits',x.audit_id); if(!a)return; const k=a.site_id+'|'+a.department_id; const o=val[k]=val[k]||{n:0,t:0}; o.t++; if(x.result==='minor'||x.result==='major') o.n++; });
-  const cell=(s,d)=>{ if(!depAt(d,s.id)) return '<td class="hm na">·</td>'; const o=val[s.id+'|'+d.id]; if(!o) return '<td class="hm none">—</td>'; const r=o.n/o.t; const hue=Math.round(135*(1-r)); return `<td class="hm" style="background:hsl(${hue} 62% ${r>0.55?46:52}%);color:#fff" title="${esc(s.name)} / ${esc(d.name)}: ${o.n} nonconformities of ${o.t} points">${o.n}<small>/${o.t}</small></td>`; };
+  const cell=(s,d)=>{ const o=val[s.id+'|'+d.id]; if(!o&&!depAt(d,s.id)) return '<td class="hm na">·</td>'; if(!o) return '<td class="hm none">—</td>'; const r=o.n/o.t; const hue=Math.round(135*(1-r)); return `<td class="hm" style="background:hsl(${hue} 62% ${r>0.55?46:52}%);color:#fff" title="${esc(s.name)} / ${esc(d.name)}: ${o.n} nonconformities of ${o.t} points">${o.n}<small>/${o.t}</small></td>`; };
   return `<div class="scroll"><table class="t heat"><thead><tr><th>${t('site')}</th>${deps.map(d=>`<th style="text-align:center">${esc(d.name)}</th>`).join('')}</tr></thead><tbody>${sites.map(s=>`<tr><td><b>${esc(s.name)}</b></td>${deps.map(d=>cell(s,d)).join('')}</tr>`).join('')}</tbody></table></div><div class="legend" style="margin-top:10px"><span style="display:inline-flex;align-items:center;gap:6px">Fewer NCs<i class="hmbar"></i>More NCs</span><span><i style="background:#eef2f3;border:1px solid #d5dde0"></i>Not audited</span></div>`;
 }
 function heroHtml(audits,cars,over){
@@ -604,7 +620,7 @@ function docAudit(id){
   const fs=D().findings.filter(f=>f.audit_id===a.id).sort((x,y)=>(x.sn||0)-(y.sn||0));
   const hdr=hdrDoc('Internal Audit Report - ('+siteShort(s)+')',s);
   const meta=cont=>`<div class="v meta" style="font-weight:700;margin-bottom:6px"><span style="margin-inline-end:24px">${(byId('departments',a.department_id)||{}).kind==='process'?'Audited Process':'Audited Department'}: ${esc(dn)}</span><span style="margin-inline-end:24px">Site: ${esc(s.full_name||s.name)}</span><span>Audit date: ${fmt(a.audit_date)}</span>${cont?'<span style="font-weight:400;margin-inline-start:14px">(continued)</span>':''}</div>`;
-  const tplDoc=fs.some(f=>f.section!=null||f.comment!=null||f.result==='na');
+  const tplDoc=isTplAudit(a,fs);
   let head='', data=[];
   if(tplDoc){
     head='<thead><tr><th style="width:5%;font-size:12px">SN</th><th style="width:36%">Audit Point</th><th style="width:16%;font-size:12px">Status</th><th style="width:43%">Comment</th></tr></thead>';
@@ -760,7 +776,6 @@ window.addEventListener('hashchange',route);
 document.addEventListener('click',async e=>{
   const go=e.target.closest('[data-go]'); if(go&&!e.target.closest('[data-stop]')){ location.hash=go.dataset.go; return; }
   const el=e.target.closest('[data-a]'); if(!el) return; const a=el.dataset.a;
-  if(a==='legacy'){ e.preventDefault(); S.showLegacy=!S.showLegacy; localStorage.setItem('audit_show_legacy',S.showLegacy?'1':'0'); await reload(); render(); return; }
   if(a==='lang'){ S.lang=S.lang==='ar'?'en':'ar'; localStorage.setItem('audit_lang',S.lang); render(); }
   else if(a==='logout'){ await DB.signOut(); S.user=null; S.profile=null; S.data=null; render(); }
   else if(a==='authmode'){ S.authMode=S.authMode==='in'?'up':'in'; S.err=''; render(); }
