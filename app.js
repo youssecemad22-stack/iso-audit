@@ -286,7 +286,7 @@ function reportsView(){
   }).join('');
   return layout(`<div class="spread"><h1>Internal audit reports</h1>${canAudit()?`<a class="btn acc" href="#/audit/new">+ ${t('newAudit')}</a>`:''}</div>
   <p class="s" style="margin-top:-6px">Every audit report, by site and department. Open any of them to print or save as PDF.</p>
-  <div class="card scroll">${body?`<table class="t"><thead><tr><th>Department</th><th>Audit date</th><th>Points</th><th>Compliant</th><th>Non-comp.</th><th>N/A</th><th>Open CARs</th><th>Signatures</th><th class="noprint"></th></tr></thead><tbody>${body}</tbody></table>`:`<div class="empty">${t('none')}</div>`}</div>`);
+  <div class="card scroll">${body?`<table class="t"><thead><tr><th>Department</th><th>Audit date</th><th>Points</th><th>Conformity</th><th>Nonconformity</th><th>N/A</th><th>Open CARs</th><th>Signatures</th><th class="noprint"></th></tr></thead><tbody>${body}</tbody></table>`:`<div class="empty">${t('none')}</div>`}</div>`);
 }
 function auditsView(){
   const {audits}=filtered(); audits.sort((a,b)=>b.audit_date.localeCompare(a.audit_date)||b.id-a.id);
@@ -299,8 +299,8 @@ function tplRowHtml(r,i,ro,prev){
   const st=r.result||''; const hd=(r.section&&(!prev||!prev.tpl||prev.section!==r.section))?`<div class="tsec">${esc(r.section)}</div>`:'';
   const opt=(v,l)=>`<option value="${v}" ${st===v?'selected':''}>${l}</option>`;
   return `${hd}<div class="fr tq st-${st||'none'}"><div class="tqq"><b>${i+1}.</b> ${esc(r.audit_point)} ${r.car_no?`<span class="badge b-open" dir="ltr">${esc(r.car_no)}</span>`:''}</div>
-  <div class="g"><label class="f">Status<select data-r="${i}" data-k="result" ${ro?'disabled':''}><option value="">Select status...</option>${opt('conforming','Compliant')}${opt('minor','Non-Compliant - Minor')}${opt('major','Non-Compliant - Major')}${opt('na','N/A')}</select></label>
-  <label class="f w2">Comment<textarea data-r="${i}" data-k="comment" ${ro?'disabled':''} placeholder="${st==='minor'||st==='major'?'What is the problem? This becomes the auditor finding on the CAR':'Optional'}">${esc(r.comment||'')}</textarea></label></div>${photoBox(r,i,ro)}</div>`;
+  <div class="g"><label class="f">Conformity / Nonconformity<select data-r="${i}" data-k="result" ${ro?'disabled':''}><option value="">Select...</option>${opt('conforming','Conformity')}${opt('minor','Nonconformity - Minor')}${opt('major','Nonconformity - Major')}${opt('na','N/A')}</select></label>
+  <label class="f w2">Note (optional, printed under the audit point)<textarea data-r="${i}" data-k="comment" ${ro?'disabled':''} placeholder="${st==='minor'||st==='major'?'What is the problem? This becomes the auditor finding on the CAR':'Optional'}">${esc(r.comment||'')}</textarea></label></div>${photoBox(r,i,ro)}</div>`;
 }
 function newRow(dep,auditDate){ return {_k:Math.random(),audit_point:'',iso_refs:'',result:'conforming',corrective_action:'',responsible:dep?dep.name:'',due_date:addDays(auditDate||today(),30)}; }
 function auditFormView(id){
@@ -327,7 +327,7 @@ function auditFormView(id){
 async function saveAudit(){
   const d=S.draft; S.err='';
   if(!d.site_id||!d.department_id){S.err=t('reqSite');return render();}
-  if(d.rows.some(r=>r.tpl&&!r.result)){S.err='Choose a status for every question (Compliant, Non-Compliant or N/A).';return render();}
+  if(d.rows.some(r=>r.tpl&&!r.result)){S.err='Choose Conformity, Nonconformity or N/A for every audit point.';return render();}
   S.busy=true; render();
   try{
     let aid=d.id; const body={site_id:+d.site_id,department_id:+d.department_id,audit_date:d.audit_date,auditor_name:d.auditor_name};
@@ -623,12 +623,12 @@ function docAudit(id){
   const tplDoc=isTplAudit(a,fs);
   let head='', data=[];
   if(tplDoc){
-    head='<thead><tr><th style="width:5%;font-size:12px">SN</th><th style="width:36%">Audit Point</th><th style="width:16%;font-size:12px">Status</th><th style="width:43%">Comment</th></tr></thead>';
+    head='<thead><tr><th style="width:6%;font-size:12px">SN</th><th style="width:64%">Audit Point</th><th style="width:30%;font-size:12px">Conformity / Nonconformity</th></tr></thead>';
     let lastSec=null,n=0;
     fs.forEach(f=>{
       if(f.section&&f.section!==lastSec) data.push({sec:f.section});
       lastSec=f.section; n++;
-      data.push({sn:n, ph:f.photos, point:f.audit_point, status:f.result==='conforming'?'Compliant':f.result==='na'?'N/A':`Non-Compliant - ${f.result==='major'?'Major':'Minor'}${f.car_no?' ('+f.car_no+')':''}`, comment:f.comment||'', field:'comment'});
+      data.push({sn:n, ph:f.photos, point:f.audit_point, status:f.result==='conforming'?'Conformity':f.result==='na'?'N/A':`Nonconformity - ${f.result==='major'?'Major':'Minor'}${f.car_no?' ('+f.car_no+')':''}`, comment:f.comment||'', field:'comment'});
     });
   } else {
     head='<thead><tr><th style="width:4%;font-size:12px">SN</th><th style="width:30%">Audit Point</th><th style="width:15%;font-size:12px">Conformity / Nonconformity</th><th style="width:24%">Corrective Action</th><th style="width:14%;font-size:12px">Responsible Department</th><th style="width:10%;font-size:12px">Due Date</th></tr></thead>';
@@ -638,8 +638,8 @@ function docAudit(id){
     });
   }
   const rowHtml=d=>{
-    if(d.sec!=null) return `<tr class="secrow"><td colspan="4" class="v" style="font-weight:700;background:#eef2f3">${esc(d.sec)}</td></tr>`;
-    if(tplDoc) return `<tr><td style="text-align:center" class="v">${d.sn}</td><td class="v">${d.cont?'<i>(continued)</i>':esc(d.point)}</td><td class="v">${d.cont?'':esc(d.status)}</td><td class="v">${esc(d.comment)}${d.cont?'':photoStrip(d.ph)}</td></tr>`;
+    if(d.sec!=null) return `<tr class="secrow"><td colspan="${tplDoc?3:4}" class="v" style="font-weight:700;background:#eef2f3">${esc(d.sec)}</td></tr>`;
+    if(tplDoc) return `<tr><td style="text-align:center" class="v">${d.sn}</td><td class="v">${d.cont?'<i>(continued)</i>':esc(d.point)}${(!d.cont&&d.comment)?`<div style="margin-top:3px;font-weight:400">${esc(d.comment)}</div>`:''}${d.cont?'':photoStrip(d.ph)}</td><td class="v">${d.cont?'':esc(d.status)}</td></tr>`;
     return `<tr><td style="text-align:center" class="v">${d.sn}</td><td class="v">${d.cont?'<i>(continued)</i>':esc(d.point)+(d.iso?' (ISO ref. '+esc(d.iso)+')':'')}</td><td class="v">${d.cont?'':esc(d.status)}</td><td class="v">${esc(d.action)}${d.cont?'':photoStrip(d.ph)}</td><td class="v">${d.cont?'':esc(d.resp)}</td><td class="v">${d.cont?'':fmt(d.due)}</td></tr>`;
   };
   const sig=auditSig(a,true);
