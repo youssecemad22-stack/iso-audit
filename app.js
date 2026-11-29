@@ -179,7 +179,7 @@ const depName = id => (byId('departments',id)||{}).name||'';
 const resLabel = r => t(r==='conforming'?'conforming':r);
 const resBadge = r => `<span class="badge b-${r==='conforming'?'ok':r}">${esc(resLabel(r))}</span>`;
 const carStage = c => { if(c.status==='closed') return 'closed'; return c.sig_dept?'reviewed':'sig'; };
-const stBadge = c => { if(c.status==='closed') return `<span class="badge b-closed">${t('closed')}</span>`; const st=carStage(c); const lbl={waiting:'Waiting for department response',sig:'Waiting for department signature',reviewed:'Signed by department'}[st]; const cls={waiting:'b-open',sig:'b-ofi',reviewed:'b-ok'}[st]; return (isOverdue(c)?`<span class="badge b-over">${t('overdue')}</span> `:'')+`<span class="badge ${cls}">${lbl}</span>`; };
+const stBadge = c => { if(c.status==='closed') return `<span class="badge b-closed">${t('closed')}</span>`; const st=carStage(c); const lbl={waiting:'Open',sig:'Open',reviewed:'Signed by department'}[st]; const cls={waiting:'b-open',sig:'b-ofi',reviewed:'b-ok'}[st]; return (isOverdue(c)?`<span class="badge b-over">${t('overdue')}</span> `:'')+`<span class="badge ${cls}">${lbl}</span>`; };
 const toast = m => { const el=document.getElementById('toast'); el.innerHTML='<div>'+esc(m)+'</div>'; setTimeout(()=>{el.innerHTML='';},2200); };
 function expandRefs(s){ const out=[]; String(s||'').split(',').forEach(p=>{p=p.trim(); const m=p.match(/^(\d+)\s*-\s*(\d+)$/); if(m){for(let i=+m[1];i<=+m[2];i++)out.push(String(i));} else if(/^\d+$/.test(p)) out.push(p);}); return out; }
 const ACUD_CODE={SH:'HK',SM:'MT',BP:'OP'};
@@ -358,7 +358,7 @@ async function saveAudit(){
 function carsView(){
   const {cars}=filtered(); cars.sort((a,b)=>(isOverdue(b)-isOverdue(a))||a.status.localeCompare(b.status)||b.id-a.id);
   const sig=cars.filter(c=>c.status==='open'&&carStage(c)==='sig').length;
-  const banner=sig?`<div class="card noprint" style="border-inline-start:4px solid var(--amb);padding:10px 14px"><b>${sig} open CAR${sig>1?'s':''}</b> ${sig>1?'stand':'stands'} only on the department signature. Once the department manager signs section 2, the CAR closes automatically.</div>`:'';
+  const banner='';
   return layout(`<h1>${t('cars')}</h1>${filterBar()}${banner}<div class="card">${cars.length?carTable(cars):`<div class="empty">${t('none')}</div>`}</div>`);
 }
 function carView(id){
@@ -372,7 +372,7 @@ function carView(id){
     ? (ra ? `<button class="btn sec" data-a="reopencar" data-id="${c.id}">${t('reopen')}</button>` : '')
     : (ra ? `<button class="btn" data-a="closecar" data-id="${c.id}">${t('closeCar')}</button>` : '');
   const bar=`<div class="doc-tools noprint"><a class="btn sec" href="#/cars">${t('back')}</a><button class="btn sec" data-a="printdoc" data-id="${c.id}">${t('printPdf')}</button><a class="btn sec" href="#/doc/car/${c.id}">PDF preview</a>${saveBtn}${closeBtn}</div>`;
-  const note=(carStage(c)==='sig')?`<div class="card noprint" style="border-inline-start:4px solid var(--amb);padding:10px 14px"><b>Waiting for the department signature.</b> When the manager of the audited department signs section 2 at the bottom of this page, the CAR closes automatically with that date.</div>`:'';
+  const note='';
   return layout(`${note}<div class="spread noprint"><h1 dir="ltr">${esc(c.car_no)} ${stBadge(c)}</h1><div class="s" style="color:var(--mut)">${esc(siteLabel(byId('sites',c.site_id)))} · ${esc(depName(c.department_id))}</div></div>${bar}<div class="err">${esc(S.err)}</div><div class="paper-wrap">${paper}</div>`);
 }
 function collectCar(){
