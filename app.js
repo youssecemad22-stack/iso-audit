@@ -182,8 +182,10 @@ const carStage = c => { if(c.status==='closed') return 'closed'; return c.sig_de
 const stBadge = c => { if(c.status==='closed') return `<span class="badge b-closed">${t('closed')}</span>`; const st=carStage(c); const lbl={waiting:'Waiting for department response',sig:'Waiting for department signature',reviewed:'Signed by department'}[st]; const cls={waiting:'b-open',sig:'b-ofi',reviewed:'b-ok'}[st]; return (isOverdue(c)?`<span class="badge b-over">${t('overdue')}</span> `:'')+`<span class="badge ${cls}">${lbl}</span>`; };
 const toast = m => { const el=document.getElementById('toast'); el.innerHTML='<div>'+esc(m)+'</div>'; setTimeout(()=>{el.innerHTML='';},2200); };
 function expandRefs(s){ const out=[]; String(s||'').split(',').forEach(p=>{p=p.trim(); const m=p.match(/^(\d+)\s*-\s*(\d+)$/); if(m){for(let i=+m[1];i<=+m[2];i++)out.push(String(i));} else if(/^\d+$/.test(p)) out.push(p);}); return out; }
+const ACUD_CODE={SH:'HK',SM:'MT',BP:'OP'};
+function carCode(siteId,dep){ const st=byId('sites',+siteId); return (st&&/ACUD/i.test(st.name)&&ACUD_CODE[dep.code])||dep.code; }
 function nextCarNo(siteId,depId){
-  const dep=byId('departments',depId); const pre='CAR-'+dep.code+'-'; let mx=0;
+  const dep=byId('departments',depId); const pre='CAR-'+carCode(siteId,dep)+'-'; let mx=0;
   D().cars.filter(c=>c.site_id===siteId&&c.car_no.startsWith(pre)).forEach(c=>{mx=Math.max(mx,parseInt(c.car_no.slice(pre.length),10)||0);});
   return pre+String(mx+1).padStart(2,'0');
 }
@@ -337,7 +339,7 @@ async function saveAudit(){
     let sn=0; const dep=byId('departments',+d.department_id);
     // CAR numbers must be unique, so compute against a running list
     const used=D().cars.filter(c=>c.site_id===+d.site_id).map(c=>c.car_no);
-    const nextNo=()=>{const pre='CAR-'+dep.code+'-';let mx=0;used.forEach(n=>{if(n.startsWith(pre))mx=Math.max(mx,parseInt(n.slice(pre.length),10)||0);});const n=pre+String(mx+1).padStart(2,'0');used.push(n);return n;};
+    const nextNo=()=>{const pre='CAR-'+carCode(+d.site_id,dep)+'-';let mx=0;used.forEach(n=>{if(n.startsWith(pre))mx=Math.max(mx,parseInt(n.slice(pre.length),10)||0);});const n=pre+String(mx+1).padStart(2,'0');used.push(n);return n;};
     for(const r of d.rows){
       sn++; if(!r.audit_point.trim()&&!r.id) continue;
       const nonc=r.result==='minor'||r.result==='major'; const af=r.tpl?(r.audit_point+(r.comment?'\n'+r.comment:'')):(r.audit_point+(r.iso_refs?' (ref. '+r.iso_refs+')':''));
