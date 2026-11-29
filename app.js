@@ -370,20 +370,26 @@ function planPairs(){
   sites.forEach(s=>deps.forEach(d=>{ if(depAt(d,s.id)) out.push([s,d]); })); return out;
 }
 function planStats(y,q,pairs){ const r={total:0,done:0,overdue:0,planned:0}; pairs.forEach(([s,d])=>{const c=planCellState(s.id,d.id,y,q); if(c.st==='na')return; r.total++; r[c.st]++;}); return r; }
-function planLegend(){ return `<div class="plegend"><span><i class="pb-done"></i>Done</span><span><i class="pb-planned"></i>Planned</span><span><i class="pb-overdue"></i>Overdue</span><span><i class="pb-na"></i>Not tracked</span></div>`; }
-function pblock(c,inner){ // inner: extra html for planned/overdue
-  if(c.st==='na') return '<td class="pcell"><div class="pb pb-na"><b>Not tracked</b></div></td>';
-  if(c.st==='done') return `<td class="pcell"><a class="pb pb-done" href="#/audit/${c.au.id}"><b>✓ Done</b>${c.rec&&c.rec.planned_date?`<small>Planned: ${monthName(c.rec.planned_date)}</small>`:''}<small class="dn">Done on ${fmt(c.au.audit_date)}</small></a></td>`;
-  return `<td class="pcell"><div class="pb pb-${c.st}"><b>${c.st==='overdue'?'⚠ Overdue':'Planned'}</b>${inner||''}<small class="dn">Not done yet</small></div></td>`;
+function planLegend(){ return `<div class="plegend"><span><i class="dot dot-done"></i>Audited</span><span><i class="dot dot-plan"></i>Planned</span><span><i class="dot dot-over"></i>Overdue</span></div>`; }
+const shortDate=iso=>{ if(!iso) return ''; const d=new Date(iso+'T12:00:00'); return d.getDate()+' '+MONTHS[d.getMonth()].slice(0,3); };
+function planCellHtml(s,d,y,q){
+  const c=planCellState(s.id,d.id,y,q);
+  if(c.st==='na') return `<td class="pc na"></td>`;
+  if(c.st==='done') return `<td class="pc"><a class="pcd" href="#/audit/${c.au.id}" title="Audited ${fmt(c.au.audit_date)}"><i class="dot dot-done"></i>${shortDate(c.au.audit_date)}</a></td>`;
+  const dv=(c.rec&&c.rec.planned_date)||'', od=c.st==='overdue';
+  const mo=[0,1,2].map(i=>{const m=(q-1)*3+i+1; return y+'-'+String(m).padStart(2,'0')+'-01';});
+  const ttl=dv?`Planned ${monthName(dv)}${od?' - overdue':''}`:(od?'No audit and no month set for this quarter':'Set the planned month');
+  if(!canPlan()) return `<td class="pc${od?' od':''}"><span class="pcm">${dv?`<i class="dot ${od?'dot-over':'dot-plan'}"></i>${monthName(dv)}`:(od?'<i class="dot dot-over"></i>':'')}</span></td>`;
+  return `<td class="pc${od?' od':''}"><select class="mpick${dv?' has':''}" data-plan="${s.id}|${d.id}|${y}|${q}" title="${ttl}"><option value="">—</option>${mo.map(v=>`<option value="${v}" ${dv===v?'selected':''}>${monthName(v)}</option>`).join('')}</select></td>`;
 }
 function planMatrix(){
   const f=S.filters, cq=qOf(today()), y=S.planYear||cq.y, q=S.planQ||cq.q;
   const sites=scopedSites().filter(x=>!f.site||x.id==f.site), deps=scopedDeps().filter(d=>!f.dep||d.id==f.dep);
   const st=planStats(y,q,planPairs()); const p=pct(st.done,st.total);
-  const cell=(s,d)=>{ if(!depAt(d,s.id)) return '<td class="pcell"><div class="pb pb-x">n/a</div></td>'; const c=planCellState(s.id,d.id,y,q); const dv=c.rec&&c.rec.planned_date; return pblock(c,`<small>${dv?monthName(dv):'No month set'}</small>`); };
+  const cell=(s,d)=>{ if(!depAt(d,s.id)) return '<td class="pc"><span class="dot dot-na"></span><span class="pc-na">–</span></td>'; return planCellHtml(s,d,y,q); };
   return `<div class="card"><div class="spread"><h2 style="margin:0">Audit plan · Q${q} ${y}</h2><div class="row"><label class="f" style="min-width:90px">Quarter<select data-pq="1">${[1,2,3,4].map(v=>`<option value="${v}" ${v===q?'selected':''}>Q${v}</option>`).join('')}</select></label><a class="btn sm sec" href="#/plan">Open plan</a></div></div>
   <p class="s" style="color:var(--mut)">${st.total?`${st.done} of ${st.total} done (${p}%) · ${st.planned} planned · ${st.overdue} overdue`:'This quarter is not tracked.'}</p>
-  ${planLegend()}<div class="scroll"><table class="t pm"><thead><tr><th>${t('site')}</th>${deps.map(d=>`<th style="text-align:center">${esc(d.name)}</th>`).join('')}</tr></thead><tbody>${sites.map(s=>`<tr><td><b>${esc(s.name)}</b></td>${deps.map(d=>cell(s,d)).join('')}</tr>`).join('')}</tbody></table></div></div>`;
+  ${planLegend()}<div class="scroll"><table class="t plan"><thead><tr><th>${t('site')}</th>${deps.map(d=>`<th style="text-align:start">${esc(d.name)}</th>`).join('')}</tr></thead><tbody>${sites.map(s=>`<tr><td><b>${esc(s.name)}</b></td>${deps.map(d=>cell(s,d)).join('')}</tr>`).join('')}</tbody></table></div></div>`;
 }
 
 /* ---------------- dashboard visuals ---------------- */
@@ -426,22 +432,26 @@ function heroHtml(audits,cars,over){
 function animateCounts(){ document.querySelectorAll('[data-count]').forEach(el=>{ const to=+el.dataset.count, t0=performance.now(), dur=700; const suf=el.dataset.suf||''; const step=n=>{ const k=Math.min(1,(n-t0)/dur), e=1-Math.pow(1-k,3); el.textContent=Math.round(to*e)+suf; if(k<1) requestAnimationFrame(step); }; if(!matchMedia('(prefers-reduced-motion: reduce)').matches) requestAnimationFrame(step); }); }
 function planKpi(){ const c=qOf(today()), st=planStats(c.y,c.q,planPairs()); if(!st.total) return ''; const p=pct(st.done,st.total); return `<a href="#/plan" style="text-decoration:none;color:inherit"><div class="kpi ${st.overdue?'bad':p===100?'good':'warn'}"><b>${st.done}/${st.total}</b><span>Q${c.q} audit coverage (${p}%)</span></div></a>`; }
 function planView(){
-  const f=S.filters, y=S.planYear||qOf(today()).y, pairs=planPairs(), sites=scopedSites(), deps=scopedDeps(), cq=qOf(today());
+  const f=S.filters, y=S.planYear||qOf(today()).y, cq=qOf(today());
+  const sites=scopedSites().filter(x=>!f.site||x.id==f.site), deps=scopedDeps().filter(d=>!f.dep||d.id==f.dep), pairs=planPairs();
   const yrs=[]; for(let i=Math.min(PLAN_START.y,...scopedSites().map(x=>siteStart(x.id).y));i<=Math.max(cq.y+1,y);i++) yrs.push(i);
-  const bar=`<div class="card"><div class="row"><label class="f">Year<select data-py="1">${yrs.map(v=>`<option ${v===y?'selected':''}>${v}</option>`).join('')}</select></label>
+  const bar=`<div class="card"><div class="row"><label class="f" style="max-width:120px">Year<select data-py="1">${yrs.map(v=>`<option ${v===y?'selected':''}>${v}</option>`).join('')}</select></label>
   ${sites.length>1?`<label class="f">${t('site')}<select data-f="site"><option value="">${t('allSites')}</option>${sites.map(x=>`<option value="${x.id}" ${f.site==x.id?'selected':''}>${esc(x.name)}</option>`).join('')}</select></label>`:''}
-  ${deps.length>1?`<label class="f">${t('dept')}<select data-f="dep"><option value="">${t('allDeps')}</option>${deps.map(d=>`<option value="${d.id}" ${f.dep==d.id?'selected':''}>${esc(d.name)}</option>`).join('')}</select></label>`:''}</div></div>`;
-  const qc=[1,2,3,4].map(q=>{const st=planStats(y,q,pairs); const p=pct(st.done,st.total); return `<div class="kpi ${st.total?(st.overdue?'bad':p===100?'good':''):''}"><b>${st.total?st.done+'/'+st.total:'—'}</b><span>Q${q} ${y} ${st.total?'done ('+p+'%)':'not tracked'}${st.overdue?' · '+st.overdue+' overdue':''}</span></div>`;}).join('');
-  const rows=pairs.map(([s,d])=>{ const cells=[1,2,3,4].map(q=>{ const c=planCellState(s.id,d.id,y,q);
-    const dv=c.rec&&c.rec.planned_date||'';
-    const mo=[0,1,2].map(i=>{const m=(q-1)*3+i+1; return y+'-'+String(m).padStart(2,'0')+'-01';});
-    const inp=canPlan()?`<select data-plan="${s.id}|${d.id}|${y}|${q}"><option value="">Month…</option>${mo.map(v=>`<option value="${v}" ${dv===v?'selected':''}>${monthName(v)}</option>`).join('')}</select>`:`<small>${dv?monthName(dv):'No month set'}</small>`;
-    return pblock(c,inp); }).join('');
-    return `<tr><td><b>${esc(s.name)}</b></td><td>${esc(d.name)}</td>${cells}</tr>`; }).join('');
-  return layout(`<h1>${t('plan')}</h1><p class="s" style="color:var(--mut);margin-top:0">Every department is audited once per quarter at each site it applies to. A cell turns Done when an audit for that site and department is entered with a date inside the quarter. It turns Overdue when the planned month ends, or the quarter ends, without an audit. ${canPlan()?'Pick the planned month in a cell; once the audit is entered, the day it was done shows under it.':''} Each site has its own tracking start quarter (set in Admin); earlier quarters show a dash.</p>${bar}
-  <div class="grid kpis" style="margin-bottom:14px">${qc}</div>
-  <div class="card">${planLegend()}<div class="scroll"><table class="t pm"><thead><tr><th>${t('site')}</th><th>${t('dept')}</th><th>Q1</th><th>Q2</th><th>Q3</th><th>Q4</th></tr></thead><tbody>${rows||`<tr><td colspan="6" class="empty">${t('none')}</td></tr>`}</tbody></table></div></div><div class="err">${esc(S.err)}</div>`);
+  ${deps.length>1?`<label class="f">${t('dept')}<select data-f="dep"><option value="">${t('allDeps')}</option>${deps.map(d=>`<option value="${d.id}" ${f.dep==d.id?'selected':''}>${esc(d.name)}</option>`).join('')}</select></label>`:''}
+  <span class="grow"></span>${planLegend()}</div></div>`;
+  const qh=[1,2,3,4].map(q=>{const st=planStats(y,q,pairs), p=st.total?pct(st.done,st.total):0;
+    return `<th class="qhead${st.total?'':' off'}">Q${q} ${y}<small>${st.total?`${st.done}/${st.total} audited`:'not tracked'}</small>${st.overdue?`<small class="od">${st.overdue} overdue</small>`:''}<div class="qbar"><i style="width:${p}%"></i></div></th>`;}).join('');
+  const rows=sites.map(s=>{
+    const sds=deps.filter(d=>depAt(d,s.id)); if(!sds.length) return '';
+    const doneDeps=sds.filter(d=>[1,2,3,4].some(q=>planCellState(s.id,d.id,y,q).st==='done')).length;
+    const p=pct(doneDeps,sds.length);
+    return `<tr class="sitehead"><td colspan="5"><div class="sb"><b>${esc(s.name)}</b><span>${doneDeps} of ${sds.length} departments audited in ${y}${p===100?' · complete':''}</span></div></td></tr>`+
+      sds.map(d=>`<tr><td class="dep">${esc(d.name)}</td>${[1,2,3,4].map(q=>planCellHtml(s,d,y,q)).join('')}</tr>`).join('');
+  }).join('');
+  return layout(`<h1>${t('plan')}</h1><p class="s" style="color:var(--mut);margin-top:0;max-width:760px">One row per department, one column per quarter. ${canPlan()?'Pick the planned month in a quarter and it shows there; once the audit is entered, the day it was done replaces it.':''} Each site has its own tracking start quarter, set in Admin.</p>${bar}
+  <div class="card"><div class="scroll"><table class="t plan"><thead><tr><th class="depcol">${t('dept')}</th>${qh}</tr></thead><tbody>${rows||`<tr><td colspan="5" class="empty">${t('none')}</td></tr>`}</tbody></table></div></div><div class="err">${esc(S.err)}</div>`);
 }
+
 function adminView(){
   const ps=D().profiles; 
   const sel=(opts,val,attrs)=>`<select ${attrs}><option value="">—</option>${opts.map(o=>`<option value="${o.id}" ${val===o.id?'selected':''}>${esc(o.name)}</option>`).join('')}</select>`;
