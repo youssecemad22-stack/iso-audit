@@ -15,7 +15,7 @@ const T = {
 ar:{app:'نظام الأوديت',dash:'لوحة المتابعة',audits:'الأوديتات',cars:'الـ CAR',nc:'قايمة الـ NC',admin:'الإدارة',logout:'خروج',login:'دخول',signup:'حساب جديد',email:'الايميل',password:'الباسورد',fullname:'الاسم',
  loginSub:'سجل دخولك لمتابعة الأوديت',haveAcc:'عندي حساب',noAcc:'مفيش حساب؟ اعمل واحد',pendingT:'حسابك مستني الموافقة',pendingP:'مدير النظام لازم يحدد صلاحياتك (القسم والمكان). كلمه وهيفتحلك.',
  site:'المكان',dept:'القسم',allSites:'كل الأماكن',allDeps:'كل الأقسام',from:'من شهر',to:'إلى شهر',
- kAudits:'أوديتات',kPoints:'نقاط تم فحصها',kConf:'نسبة المطابقة',kNC:'عدم مطابقة',kOpen:'CAR مفتوحة',plan:'Audit Plan',kOver:'CAR متأخرة',kMajor:'Major مفتوحة',
+ kAudits:'أوديتات',kPoints:'نقاط تم فحصها',kConf:'نسبة المطابقة',kNC:'عدم مطابقة',kOpen:'CAR مفتوحة',report:'تقرير الـCEO',plan:'Audit Plan',kOver:'CAR متأخرة',kMajor:'Major مفتوحة',
  confByDep:'نسبة المطابقة لكل قسم',perMonth:'النتايج لكل شهر',sitesCmp:'مقارنة الأماكن',topIso:'أكتر بنود ISO تكرارا في عدم المطابقة',overdueList:'الـ CAR المتأخرة',
  ncByDep:'عدم المطابقة لكل قسم (من إجمالي النقاط)',conforming:'مطابق',na:'N/A',minor:'Minor',major:'Major',ofi:'ملاحظة / فرصة تحسين',nonconf:'عدم مطابقة',
  none:'مفيش بيانات',newAudit:'أوديت جديد',date:'التاريخ',auditor:'الأوديتور',points:'النقاط',open:'مفتوح',closed:'مقفول',overdue:'متأخر',status:'الحالة',
@@ -33,7 +33,7 @@ ar:{app:'نظام الأوديت',dash:'لوحة المتابعة',audits:'ال�
 en:{app:'Audit System',dash:'Dashboard',audits:'Audits',cars:'CARs',nc:'NC list',admin:'Admin',logout:'Sign out',login:'Sign in',signup:'Create account',email:'Email',password:'Password',fullname:'Full name',
  loginSub:'Sign in to follow your audits',haveAcc:'I have an account',noAcc:'No account? Create one',pendingT:'Your account is waiting for approval',pendingP:'The system owner must assign your access (department and site). Ask them to open it.',
  site:'Site',dept:'Department',allSites:'All sites',allDeps:'All departments',from:'From month',to:'To month',
- plan:'Audit Plan',kAudits:'Audits',kPoints:'Points checked',kConf:'Conformity',kNC:'Nonconformities',kOpen:'Open CARs',kOver:'Overdue CARs',kMajor:'Open Majors',
+ report:'CEO report',plan:'Audit Plan',kAudits:'Audits',kPoints:'Points checked',kConf:'Conformity',kNC:'Nonconformities',kOpen:'Open CARs',kOver:'Overdue CARs',kMajor:'Open Majors',
  confByDep:'Conformity by department',perMonth:'Results per month',sitesCmp:'Site comparison',topIso:'Most repeated ISO points in nonconformities',overdueList:'Overdue CARs',
  ncByDep:'Nonconformities by department (of points checked)',conforming:'Conforming',na:'N/A',minor:'Minor',major:'Major',ofi:'Observation / OFI',nonconf:'Nonconformity',
  none:'No data',newAudit:'New audit',date:'Date',auditor:'Auditor',points:'Points',open:'Open',closed:'Closed',overdue:'Overdue',status:'Status',
@@ -157,6 +157,15 @@ const canAudit = () => role()==='owner'||role()==='auditor';
 const canRespond = () => canAudit()||role()==='site_manager'||role()==='dept_manager';
 const isOverdue = c => c.status==='open' && c.action_date && c.action_date < today();
 const siteLabel = s => s ? s.name : '';
+function readPhoto(file){ return new Promise(res=>{ const fr=new FileReader(); fr.onload=()=>{ const im=new Image(); im.onload=()=>{
+  const max=1100; let w=im.width,h=im.height; if(w>max||h>max){ const k=Math.min(max/w,max/h); w=Math.round(w*k); h=Math.round(h*k); }
+  const c=document.createElement('canvas'); c.width=w; c.height=h; const x=c.getContext('2d'); x.fillStyle='#fff'; x.fillRect(0,0,w,h); x.drawImage(im,0,0,w,h);
+  res(c.toDataURL('image/jpeg',0.72)); }; im.src=fr.result; }; fr.readAsDataURL(file); }); }
+function photoBox(r,i,ro){
+  const ps=(r&&r.photos)||[];
+  return `<div class="phb">${ps.map((p,j)=>`<span class="ph"><img src="${p}" alt=""><button class="phx" data-a="rmphoto" data-i="${i}" data-j="${j}" title="Remove photo">&times;</button></span>`).join('')}${ro?'':`<label class="phadd" title="Add photos">+<input type="file" accept="image/*" multiple data-photo="${i}"></label>`}</div>`;
+}
+const photoStrip = ps => (ps&&ps.length)?`<div class="pph">${ps.map(p=>`<img src="${p}" alt="">`).join('')}</div>`:'';
 const depName = id => (byId('departments',id)||{}).name||'';
 const resLabel = r => t(r==='conforming'?'conforming':r);
 const resBadge = r => `<span class="badge b-${r==='conforming'?'ok':r}">${esc(resLabel(r))}</span>`;
@@ -184,7 +193,7 @@ const pct=(a,b)=>b?Math.round(a*100/b):null;
 
 /* ---------------- views ---------------- */
 function layout(inner){
-  const links=[['#/dash','dash'],['#/audits','audits'],['#/plan','plan'],['#/cars','cars'],['#/nc','nc']]; if(role()==='owner') links.push(['#/admin','admin']);
+  const links=[['#/dash','dash'],['#/audits','audits'],['#/plan','plan'],['#/cars','cars'],['#/nc','nc'],['#/ceo','report']]; if(role()==='owner') links.push(['#/admin','admin']);
   const cur=S.route.split('/')[1]||'dash';
   const demo = CFG.mode==='demo' ? `<div class="demo-bar">${t('demo')} <select id="demoRole">${DB.demoProfiles().map(p=>`<option value="${p.id}" ${p.id===S.user.id?'selected':''}>${esc(p.full_name)} (${esc(p.role)})</option>`).join('')}</select></div>`:'';
   return demo+`<div class="top"><div class="top-in"><div class="brand"><img class="raya" src="${RAYA}" alt="Raya Smart Buildings">${t('app')}</div>
@@ -261,7 +270,7 @@ function tplRowHtml(r,i,ro,prev){
   const opt=(v,l)=>`<option value="${v}" ${st===v?'selected':''}>${l}</option>`;
   return `${hd}<div class="fr tq st-${st||'none'}"><div class="tqq"><b>${i+1}.</b> ${esc(r.audit_point)} ${r.car_no?`<span class="badge b-open" dir="ltr">${esc(r.car_no)}</span>`:''}</div>
   <div class="g"><label class="f">Status<select data-r="${i}" data-k="result" ${ro?'disabled':''}><option value="">Select status...</option>${opt('conforming','Compliant')}${opt('minor','Non-Compliant - Minor')}${opt('major','Non-Compliant - Major')}${opt('na','N/A')}</select></label>
-  <label class="f w2">Comment<textarea data-r="${i}" data-k="comment" ${ro?'disabled':''} placeholder="${st==='minor'||st==='major'?'What is the problem? This becomes the auditor finding on the CAR':'Optional'}">${esc(r.comment||'')}</textarea></label></div></div>`;
+  <label class="f w2">Comment<textarea data-r="${i}" data-k="comment" ${ro?'disabled':''} placeholder="${st==='minor'||st==='major'?'What is the problem? This becomes the auditor finding on the CAR':'Optional'}">${esc(r.comment||'')}</textarea></label></div>${photoBox(r,i,ro)}</div>`;
 }
 function newRow(dep,auditDate){ return {_k:Math.random(),audit_point:'',iso_refs:'',result:'conforming',corrective_action:'',responsible:dep?dep.name:'',due_date:addDays(auditDate||today(),30)}; }
 function auditFormView(id){
@@ -280,7 +289,7 @@ function auditFormView(id){
   <label class="f">${t('result')}<select data-r="${i}" data-k="result" ${ro?'disabled':''}>${['conforming','minor','major','ofi'].map(x=>`<option value="${x}" ${r.result===x?'selected':''}>${resLabel(x)}</option>`).join('')}</select></label>
   <label class="f w2">${t('corrAct')}<textarea data-r="${i}" data-k="corrective_action" ${ro?'disabled':''}>${esc(r.corrective_action)}</textarea></label>
   <label class="f">${t('resp')}<input data-r="${i}" data-k="responsible" value="${esc(r.responsible)}" ${ro?'disabled':''}></label>
-  <label class="f">${t('due')}<input type="date" data-r="${i}" data-k="due_date" value="${r.due_date||''}" ${ro?'disabled':''}></label></div></div>`).join('');
+  <label class="f">${t('due')}<input type="date" data-r="${i}" data-k="due_date" value="${r.due_date||''}" ${ro?'disabled':''}></label></div>${photoBox(r,i,ro)}</div>`).join('');
   return layout(`<div class="spread"><h1>${d.id?t('audits')+' · '+fmt(d.audit_date):t('newAudit')}</h1><div class="row">${d.id?`<a class="btn sec" href="#/doc/audit/${d.id}">${t('docAudit')} PDF</a>`:''}<a class="btn sec" href="#/audits">${t('back')}</a></div></div>${hdr}
   <div class="note" style="margin-bottom:12px">${t('carNote')}</div><div class="fr-rows">${rows}</div>
   ${ro?'':`<div class="row"><button class="btn sec" data-a="addrow">${t('addPoint')}</button><button class="btn acc" data-a="saveaudit" ${S.busy?'disabled':''}>${t('save')}</button>${d.id?`<button class="btn red" data-a="delaudit">${S.confirmDel?t('confirmDel'):t('deleteAudit')}</button>`:''}</div><div class="err">${esc(S.err)}</div>`}`);
@@ -302,7 +311,7 @@ async function saveAudit(){
     for(const r of d.rows){
       sn++; if(!r.audit_point.trim()&&!r.id) continue;
       const nonc=r.result==='minor'||r.result==='major'; const af=r.tpl?(r.audit_point+(r.comment?'\n'+r.comment:'')):(r.audit_point+(r.iso_refs?' (ref. '+r.iso_refs+')':''));
-      const row={audit_id:aid,sn,audit_point:r.audit_point,iso_refs:r.iso_refs,result:r.result,comment:r.comment||null,section:r.section||null,corrective_action:r.corrective_action,responsible:r.responsible,due_date:r.due_date||null,car_no:r.car_no||null};
+      const row={audit_id:aid,sn,audit_point:r.audit_point,iso_refs:r.iso_refs,result:r.result,comment:r.comment||null,section:r.section||null,corrective_action:r.corrective_action,responsible:r.responsible,due_date:r.due_date||null,car_no:r.car_no||null,photos:(r.photos&&r.photos.length?r.photos:null)};
       if(nonc&&!row.car_no){ row.car_no=nextNo(); }
       let fid=r.id; if(fid) await DB.update('findings',fid,row); else fid=(await DB.insert('findings',row)).id;
       if(nonc){
@@ -551,19 +560,19 @@ function docAudit(id){
     fs.forEach(f=>{
       if(f.section&&f.section!==lastSec) data.push({sec:f.section});
       lastSec=f.section; n++;
-      data.push({sn:n, point:f.audit_point, status:f.result==='conforming'?'Compliant':f.result==='na'?'N/A':`Non-Compliant - ${f.result==='major'?'Major':'Minor'}${f.car_no?' ('+f.car_no+')':''}`, comment:f.comment||'', field:'comment'});
+      data.push({sn:n, ph:f.photos, point:f.audit_point, status:f.result==='conforming'?'Compliant':f.result==='na'?'N/A':`Non-Compliant - ${f.result==='major'?'Major':'Minor'}${f.car_no?' ('+f.car_no+')':''}`, comment:f.comment||'', field:'comment'});
     });
   } else {
     head='<thead><tr><th style="width:4%;font-size:12px">SN</th><th style="width:30%">Audit Point</th><th style="width:15%;font-size:12px">Conformity / Nonconformity</th><th style="width:24%">Corrective Action</th><th style="width:14%;font-size:12px">Responsible Department</th><th style="width:10%;font-size:12px">Due Date</th></tr></thead>';
     fs.forEach((f,i)=>{
       const nc=f.result==='minor'||f.result==='major';
-      data.push({sn:i+1, point:f.audit_point, iso:f.iso_refs, status:nc?`Nonconformity - ${f.result==='major'?'Major':'Minor'}${f.car_no?' ('+f.car_no+')':''}`:(f.result==='ofi'?'Observation / OFI':'Conformity'), action:f.corrective_action||'', resp:f.responsible||dn, due:f.due_date, field:'action'});
+      data.push({sn:i+1, point:f.audit_point, iso:f.iso_refs, status:nc?`Nonconformity - ${f.result==='major'?'Major':'Minor'}${f.car_no?' ('+f.car_no+')':''}`:(f.result==='ofi'?'Observation / OFI':'Conformity'), action:f.corrective_action||'', ph:f.photos, resp:f.responsible||dn, due:f.due_date, field:'action'});
     });
   }
   const rowHtml=d=>{
     if(d.sec!=null) return `<tr class="secrow"><td colspan="4" class="v" style="font-weight:700;background:#eef2f3">${esc(d.sec)}</td></tr>`;
-    if(tplDoc) return `<tr><td style="text-align:center" class="v">${d.sn}</td><td class="v">${d.cont?'<i>(continued)</i>':esc(d.point)}</td><td class="v">${d.cont?'':esc(d.status)}</td><td class="v">${esc(d.comment)}</td></tr>`;
-    return `<tr><td style="text-align:center" class="v">${d.sn}</td><td class="v">${d.cont?'<i>(continued)</i>':esc(d.point)+(d.iso?' (ISO ref. '+esc(d.iso)+')':'')}</td><td class="v">${d.cont?'':esc(d.status)}</td><td class="v">${esc(d.action)}</td><td class="v">${d.cont?'':esc(d.resp)}</td><td class="v">${d.cont?'':fmt(d.due)}</td></tr>`;
+    if(tplDoc) return `<tr><td style="text-align:center" class="v">${d.sn}</td><td class="v">${d.cont?'<i>(continued)</i>':esc(d.point)}</td><td class="v">${d.cont?'':esc(d.status)}</td><td class="v">${esc(d.comment)}${d.cont?'':photoStrip(d.ph)}</td></tr>`;
+    return `<tr><td style="text-align:center" class="v">${d.sn}</td><td class="v">${d.cont?'<i>(continued)</i>':esc(d.point)+(d.iso?' (ISO ref. '+esc(d.iso)+')':'')}</td><td class="v">${d.cont?'':esc(d.status)}</td><td class="v">${esc(d.action)}${d.cont?'':photoStrip(d.ph)}</td><td class="v">${d.cont?'':esc(d.resp)}</td><td class="v">${d.cont?'':fmt(d.due)}</td></tr>`;
   };
   const sig=`<div class="sigblk" style="margin-top:8px"><table><tr><td style="width:50%;height:100px"><div class="ln">Manager of the Audited Department</div><div class="ln" style="margin-top:14px">Name: ............................................................</div><div class="ln" style="margin-top:10px">Signature: ........................................................</div><div class="ln" style="margin-top:10px">Date: .... / .... / ........</div></td>
   <td><div class="ln">Auditor</div><div class="ln" style="margin-top:14px">Name: <span class="v">${esc(a.auditor_name)}</span> ..............................................</div><div class="ln" style="margin-top:10px">Signature: ........................................................</div><div class="ln" style="margin-top:10px">Date: .... / .... / ..........</div></td></tr></table></div>`;
@@ -623,6 +632,23 @@ function docCar(id){
   blocks.push(sigBlock(c,false));
   return layout(docToolbar('#/car/'+c.id)+`<div class="paper-wrap">${paginateBlocks({cls:'port',hdr,meta:meta(true),metaPage:cont=>cont?meta(true):'',wrap:b=>b.join(''),blocks,tail:'',foot})}</div>`);
 }
+function ceoView(){
+  const all=scopedSites().map(s=>{
+    const cs=D().cars.filter(c=>c.site_id===s.id), open=cs.filter(c=>c.status==='open'), over=open.filter(isOverdue);
+    const maj=open.filter(c=>c.classification==='major');
+    const closed30=cs.filter(c=>c.status==='closed'&&c.close_date&&daysBetween(c.close_date,today())<=30);
+    const oldest=open.filter(c=>c.date_raised).sort((a,b)=>a.date_raised.localeCompare(b.date_raised))[0];
+    return {s,total:cs.length,open:open.length,over:over.length,maj:maj.length,closed30:closed30.length,age:oldest?daysBetween(oldest.date_raised,today()):null};
+  });
+  const T=all.reduce((a,r)=>({total:a.total+r.total,open:a.open+r.open,over:a.over+r.over,maj:a.maj+r.maj,closed30:a.closed30+r.closed30}),{total:0,open:0,over:0,maj:0,closed30:0});
+  const late=D().cars.filter(isOverdue).sort((a,b)=>(a.action_date||'').localeCompare(b.action_date||'')).slice(0,15);
+  const rows=all.filter(r=>r.total).map(r=>`<tr><td><b>${esc(r.s.name)}</b></td><td>${r.total}</td><td><b>${r.open}</b></td><td class="${r.over?'od':''}">${r.over}</td><td>${r.maj}</td><td>${r.closed30}</td><td>${r.age==null?'&mdash;':r.age+' d'}</td></tr>`).join('');
+  const lateHtml=late.length?`<table class="t"><thead><tr><th>CAR</th><th>${t('site')}</th><th>${t('dept')}</th><th>${t('due')}</th><th>Days late</th></tr></thead><tbody>${late.map(c=>`<tr class="click" data-go="#/car/${c.id}"><td dir="ltr"><b>${esc(c.car_no)}</b></td><td>${esc(siteLabel(byId('sites',c.site_id)))}</td><td>${esc(depName(c.department_id))}</td><td>${fmt(c.action_date)}</td><td class="od"><b>${daysBetween(c.action_date,today())}</b></td></tr>`).join('')}</tbody></table>`:`<div class="empty">No overdue CARs.</div>`;
+  return layout(`<div class="spread"><div><h1>${t('report')}</h1><p class="s" style="color:var(--mut);margin:2px 0 0">All sites &middot; ${fmt(today())} &middot; for the weekly CEO report</p></div><div class="row noprint"><button class="btn sec" data-a="print">Print / Save PDF</button></div></div>
+  <div class="card"><div class="scroll"><table class="t"><thead><tr><th>${t('site')}</th><th>All CARs</th><th>Open</th><th>Overdue</th><th>Open majors</th><th>Closed &middot; last 30 days</th><th>Oldest open</th></tr></thead><tbody>${rows}<tr class="tot"><td><b>Total</b></td><td><b>${T.total}</b></td><td><b>${T.open}</b></td><td class="od"><b>${T.over}</b></td><td><b>${T.maj}</b></td><td><b>${T.closed30}</b></td><td></td></tr></tbody></table></div></div>
+  <div class="card"><h2>Overdue CARs</h2><div class="scroll">${lateHtml}</div></div>`);
+}
+
 /* ---------------- router / render ---------------- */
 function view(){
   if(!S.user) return loginView();
@@ -635,6 +661,7 @@ function view(){
     case 'cars': return carsView();
     case 'car': return carView(b);
     case 'nc': return ncView();
+    case 'ceo': return ceoView();
     case 'doc': return b==='car'?docCar(c):b==='audit'?docAudit(c):docNc(+c);
     case 'admin': return role()==='owner'?adminView():dashView();
     default: return dashView();
@@ -674,6 +701,7 @@ document.addEventListener('click',async e=>{
   else if(a==='print'){ window.print(); }
   else if(a==='printdoc'){ const id=+el.dataset.id; try{ const p=collectCar(); if(p&&Object.keys(p).length) await DB.update('cars',id,p); await reload(); }catch(er){ S.err=er.message; render(); return; }
     location.hash='#/doc/car/'+id; setTimeout(()=>window.print(),700); }
+  else if(a==='rmphoto'){ const i=+el.dataset.i,j=+el.dataset.j; const r=S.draft&&S.draft.rows[i]; if(r){ r.photos=(r.photos||[]).filter((_,k)=>k!==j); render(); } }
   else if(a==='sign'){ S.signFor={id:+el.dataset.id,role:el.dataset.role}; S.sigDirty=false; S.err=''; render(); }
   else if(a==='sigcancel'){ S.signFor=null; S.err=''; render(); }
   else if(a==='sigclear'){ const cv=document.getElementById('sigpad'); if(cv){ const g=cv.getContext('2d'); g.clearRect(0,0,cv.width,cv.height); } S.sigDirty=false; }
@@ -713,6 +741,7 @@ document.addEventListener('change',e=>{
   if(el.dataset.pq){ S.planQ=+el.value; render(); return; }
   if(el.dataset.py){ S.planYear=+el.value; render(); return; }
   if(el.dataset.plan){ const [sid,did,y,q]=el.dataset.plan.split('|').map(Number); const v=el.value; (async()=>{ try{ const rec=(D().audit_plan||[]).find(r=>r.site_id===sid&&r.department_id===did&&r.year===y&&r.quarter===q); if(v&&(v<qStart(y,q)||v>qEnd(y,q))){ S.err='The date must be inside Q'+q+' '+y; render(); return; } if(rec&&!v) await DB.remove('audit_plan',rec.id); else if(rec) await DB.update('audit_plan',rec.id,{planned_date:v}); else if(v) await DB.insert('audit_plan',{site_id:sid,department_id:did,year:y,quarter:q,planned_date:v}); await reload(); S.err=''; toast(t('saved')); render(); }catch(er){S.err=er.message;render();} })(); return; }
+  if(el.dataset.photo!=null&&el.files&&el.files.length){ const i=+el.dataset.photo; (async()=>{ const arr=[]; for(const f of el.files){ try{ arr.push(await readPhoto(f)); }catch(_){} } const r=S.draft&&S.draft.rows[i]; if(r){ r.photos=(r.photos||[]).concat(arr); render(); } })(); return; }
   if(el.dataset.logo&&el.files&&el.files[0]){ const id=el.dataset.logo, fr=new FileReader(); fr.onload=()=>{ const im=new Image(); im.onload=()=>{ const h=Math.min(120,im.height), w=Math.round(im.width*h/im.height), c=document.createElement('canvas'); c.width=w; c.height=h; const x=c.getContext('2d'); x.fillStyle='#fff'; x.fillRect(0,0,w,h); x.drawImage(im,0,0,w,h); const u=c.toDataURL('image/png'); (S.logoDraft=S.logoDraft||{})[id]=u; const pv=document.getElementById('lp'+id); if(pv) pv.src=u; }; im.src=fr.result; }; fr.readAsDataURL(el.files[0]); return; }
   if(el.dataset.f){ S.filters[el.dataset.f]=el.value; render(); return; }
   if(el.dataset.d&&S.draft&&el.tagName==='SELECT'){ const k=el.dataset.d; S.draft[k]=el.value===''?'':+el.value; if(k==='site_id'&&S.draft.department_id&&!depAt(byId('departments',S.draft.department_id),S.draft.site_id)) S.draft.department_id=''; if(k==='department_id'){ const dep=byId('departments',S.draft.department_id); S.draft.rows.forEach(r=>{ if(!r.id&&dep&&!r.responsible) r.responsible=dep.name; }); if(!S.draft.id){ const tr=dep&&dep.template?tplRows(dep):[]; if(tr.length) S.draft.rows=tr; else if(S.draft.rows.some(r=>r.tpl)) S.draft.rows=[newRow(dep,S.draft.audit_date)]; } } if(!S.draft.id&&!S.draft.department_id&&S.draft.rows.some(r=>r.tpl)) S.draft.rows=[newRow(null,S.draft.audit_date)]; render(); return; }
