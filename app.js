@@ -196,11 +196,11 @@ const pct=(a,b)=>b?Math.round(a*100/b):null;
 
 /* ---------------- views ---------------- */
 function layout(inner){
-  const links=[['#/dash','dash'],['#/audits','audits'],['#/plan','plan'],['#/cars','cars'],['#/nc','nc'],['#/ceo','report']]; if(role()==='owner') links.push(['#/admin','admin']);
+  const links=[['#/dash','dash'],['#/audits','audits'],['#/reports','reports'],['#/plan','plan'],['#/cars','cars'],['#/nc','nc'],['#/ceo','report']]; if(role()==='owner') links.push(['#/admin','admin']);
   const cur=S.route.split('/')[1]||'dash';
   const demo = CFG.mode==='demo' ? `<div class="demo-bar">${t('demo')} <select id="demoRole">${DB.demoProfiles().map(p=>`<option value="${p.id}" ${p.id===S.user.id?'selected':''}>${esc(p.full_name)} (${esc(p.role)})</option>`).join('')}</select></div>`:'';
   return demo+`<div class="top"><div class="top-in"><div class="brand"><img class="raya" src="${RAYA}" alt="Raya Smart Buildings">${t('app')}</div>
-  <nav class="nav">${links.map(([h,k])=>`<a href="${h}" class="${cur===h.slice(2)||(cur==='audit'&&k==='audits')||(cur==='car'&&k==='cars')||(cur==='doc'&&k==='nc'&&false)?'on':''}">${t(k)}</a>`).join('')}</nav>
+  <nav class="nav">${links.map(([h,k])=>`<a href="${h}" class="${cur===h.slice(2)||(cur==='audit'&&k==='audits')||(cur==='reports'&&k==='reports')||(cur==='car'&&k==='cars')? 'on':''}">${k==='reports'?'Reports':t(k)}</a>`).join('')}</nav>
   <div class="who"><span>${esc(S.profile.full_name||S.user.email)}</span><span class="role">${t(role())}</span><button class="lang" data-a="logout">${t('logout')}</button></div></div></div><main>${inner}</main>`;
 }
 function loginView(){
@@ -262,6 +262,25 @@ function dashView(){
 }
 function carTable(cars){
   return `<div class="scroll"><table class="t"><thead><tr><th>${t('carNo')}</th><th>${t('site')}</th><th>${t('dept')}</th><th>${t('classification')}</th><th>${t('raised')}</th><th>${t('due')}</th><th>${t('status')}</th></tr></thead><tbody>${cars.map(c=>`<tr class="click" data-go="#/car/${c.id}"><td dir="ltr"><b>${esc(c.car_no)}</b></td><td>${esc(siteLabel(byId('sites',c.site_id)))}</td><td>${esc(depName(c.department_id))}</td><td><span class="badge b-${c.classification}">${t(c.classification)}</span></td><td>${fmt(c.date_raised)}</td><td>${fmt(c.action_date)}</td><td>${stBadge(c)}</td></tr>`).join('')}</tbody></table></div>`;
+}
+function reportsView(){
+  const sites=scopedSites(), all=D().audits.slice().sort((a,b)=>String(b.audit_date).localeCompare(String(a.audit_date))||b.id-a.id);
+  const body=sites.map(s=>{
+    const as=all.filter(a=>a.site_id===s.id); if(!as.length) return '';
+    return `<tr class="secrow"><td colspan="9" class="v" style="font-weight:700;background:#eef2f3">${esc(s.full_name||s.name)}</td></tr>`+
+      as.map(a=>{
+        const fs=D().findings.filter(f=>f.audit_id===a.id);
+        const nc=fs.filter(f=>f.result==='minor'||f.result==='major').length;
+        const ok=fs.filter(f=>f.result==='conforming').length;
+        const na=fs.filter(f=>f.result==='na').length;
+        const openC=D().cars.filter(c=>c.site_id===a.site_id&&c.department_id===a.department_id&&c.status==='open').length;
+        const sig=(a.sig_auditor&&a.sig_auditor.img)&&(a.sig_dept&&a.sig_dept.img)?'Fully signed':(a.sig_auditor&&a.sig_auditor.img)?'Auditor signed':'Not signed';
+        return `<tr class="click" data-go="#/doc/audit/${a.id}"><td class="v"><b>${esc(depName(a.department_id))}</b></td><td class="v">${fmt(a.audit_date)}</td><td class="v" style="text-align:center">${fs.length}</td><td class="v" style="text-align:center">${ok}</td><td class="v" style="text-align:center">${nc}</td><td class="v" style="text-align:center">${na}</td><td class="v" style="text-align:center">${openC}</td><td class="v">${sig}</td><td class="v noprint" style="text-align:end;white-space:nowrap"><a class="btn sm" href="#/doc/audit/${a.id}">Open report</a> <a class="btn sm sec" href="#/audit/${a.id}">Edit sheet</a></td></tr>`;
+      }).join('');
+  }).join('');
+  return layout(`<div class="spread"><h1>Internal audit reports</h1>${canAudit()?`<a class="btn acc" href="#/audit/new">+ ${t('newAudit')}</a>`:''}</div>
+  <p class="s" style="margin-top:-6px">Every audit report, by site and department. Open any of them to print or save as PDF.</p>
+  <div class="card scroll">${body?`<table class="t"><thead><tr><th>Department</th><th>Audit date</th><th>Points</th><th>Compliant</th><th>Non-comp.</th><th>N/A</th><th>Open CARs</th><th>Signatures</th><th class="noprint"></th></tr></thead><tbody>${body}</tbody></table>`:`<div class="empty">${t('none')}</div>`}</div>`);
 }
 function auditsView(){
   const {audits}=filtered(); audits.sort((a,b)=>b.audit_date.localeCompare(a.audit_date)||b.id-a.id);
@@ -581,8 +600,7 @@ function docAudit(id){
     if(tplDoc) return `<tr><td style="text-align:center" class="v">${d.sn}</td><td class="v">${d.cont?'<i>(continued)</i>':esc(d.point)}</td><td class="v">${d.cont?'':esc(d.status)}</td><td class="v">${esc(d.comment)}${d.cont?'':photoStrip(d.ph)}</td></tr>`;
     return `<tr><td style="text-align:center" class="v">${d.sn}</td><td class="v">${d.cont?'<i>(continued)</i>':esc(d.point)+(d.iso?' (ISO ref. '+esc(d.iso)+')':'')}</td><td class="v">${d.cont?'':esc(d.status)}</td><td class="v">${esc(d.action)}${d.cont?'':photoStrip(d.ph)}</td><td class="v">${d.cont?'':esc(d.resp)}</td><td class="v">${d.cont?'':fmt(d.due)}</td></tr>`;
   };
-  const sig=`<div class="sigblk" style="margin-top:8px"><table><tr><td style="width:50%;height:100px"><div class="ln">Manager of the Audited Department</div><div class="ln" style="margin-top:14px">Name: ............................................................</div><div class="ln" style="margin-top:10px">Signature: ........................................................</div><div class="ln" style="margin-top:10px">Date: .... / .... / ........</div></td>
-  <td><div class="ln">Auditor</div><div class="ln" style="margin-top:14px">Name: <span class="v">${esc(a.auditor_name)}</span> ..............................................</div><div class="ln" style="margin-top:10px">Signature: ........................................................</div><div class="ln" style="margin-top:10px">Date: .... / .... / ..........</div></td></tr></table></div>`;
+  const sig=auditSig(a,true);
   const foot=(n,tot)=>`<div class="ftr pf"><span>Form code: ${FORM.audit[0]}</span><span>Version no:01</span><span style="text-align:right">Effective date: 18/10/2026<br>Page ${n} of ${tot}</span></div>`;
   const o={cls:'land',hdr,meta:meta(true),metaPage:meta,wrap:b=>`<table>${head}<tbody>${b.join('')}</tbody></table>`,tail:sig,foot};
   o.blocks=expandRows(o,data,rowHtml); o.keepNext=b=>b.indexOf('class="secrow"')>-1;
@@ -602,6 +620,19 @@ function sigBlock(c,edit){
     return `<td style="width:50%;vertical-align:top"><div class="lbl">${label}</div><div class="sigline">${inner}${btn}</div><div class="signm">${sg&&sg.at?'Signed electronically by '+esc(sg.name||'')+' on '+fmtDT(sg.at):'&nbsp;'}</div></td>`;
   };
   return `<div class="sigblk"><table><tr>${cell('auditor','AUDITOR',c.sig_auditor,canAudit())}${cell('dept','MANAGER OF THE AUDITED DEPARTMENT',c.sig_dept,canRespond())}</tr></table></div>`;
+}
+function auditSig(a,edit){
+  const cell=(role,label,sg,ok,dateVal,name)=>{
+    const signing=S.signFor&&S.signFor.kind==='audit'&&S.signFor.id===a.id&&S.signFor.role===role;
+    let inner;
+    if(signing) inner=`<div class="noprint"><canvas id="sigpad" width="360" height="96" class="sigpad"></canvas><div class="row" style="gap:6px;margin-top:5px"><button class="btn sm" data-a="sigsave">Save signature</button><button class="btn sm sec" data-a="sigclear">Clear</button><button class="btn sm sec" data-a="sigcancel">Cancel</button></div></div>`;
+    else if(sg&&sg.img) inner=`<img class="sigimg" src="${sg.img}" alt="signature">`;
+    else inner=`<span class="sigempty">Not signed</span>`;
+    const btn=(ok&&edit&&!signing)?`<button class="btn sm sec noprint sigbtn" data-a="sign" data-kind="audit" data-id="${a.id}" data-role="${role}">${sg&&sg.img?'Sign again':'Sign'}</button>`:'';
+    const when=sg&&sg.at?fmt(String(sg.at).slice(0,10)):fmt(dateVal);
+    return `<td style="width:50%;vertical-align:top"><div class="lbl">${label}</div><div class="sigline">${inner}${btn}</div><div class="signm"><b>${esc(name||'')}</b></div><div class="signm">Date: ${esc(when||'')}${sg&&sg.at?'':' <span class="s">(audit date)</span>'}</div></td>`;
+  };
+  return `<div class="sigblk" style="margin-top:8px"><table><tr>${cell('dept','MANAGER OF THE AUDITED DEPARTMENT',a.sig_dept,canRespond(),a.dept_date||a.audit_date,a.dept_manager||'')}${cell('auditor','AUDITOR',a.sig_auditor,canAudit(),a.auditor_date||a.audit_date,a.auditor_name||'')}</tr></table></div>`;
 }
 function carParts(c,edit){
   const s=byId('sites',c.site_id), closed=c.status==='closed', ra=canAudit(), rr=canRespond();
@@ -663,6 +694,7 @@ function view(){
   const [,a,b,c]=S.route.split('/');
   switch(a){
     case 'audits': return auditsView();
+    case 'reports': return reportsView();
     case 'audit': return auditFormView(b||'new');
     case 'plan': return planView();
     case 'cars': return carsView();
@@ -709,13 +741,20 @@ document.addEventListener('click',async e=>{
   else if(a==='printdoc'){ const id=+el.dataset.id; try{ const p=collectCar(); if(p&&Object.keys(p).length) await DB.update('cars',id,p); await reload(); }catch(er){ S.err=er.message; render(); return; }
     location.hash='#/doc/car/'+id; setTimeout(()=>window.print(),700); }
   else if(a==='rmphoto'){ const i=+el.dataset.i,j=+el.dataset.j; const r=S.draft&&S.draft.rows[i]; if(r){ r.photos=(r.photos||[]).filter((_,k)=>k!==j); render(); } }
-  else if(a==='sign'){ S.signFor={id:+el.dataset.id,role:el.dataset.role}; S.sigDirty=false; S.err=''; render(); }
+  else if(a==='sign'){ S.signFor={kind:el.dataset.kind||'car',id:+el.dataset.id,role:el.dataset.role}; S.sigDirty=false; S.err=''; render(); }
   else if(a==='sigcancel'){ S.signFor=null; S.err=''; render(); }
   else if(a==='sigclear'){ const cv=document.getElementById('sigpad'); if(cv){ const g=cv.getContext('2d'); g.clearRect(0,0,cv.width,cv.height); } S.sigDirty=false; }
   else if(a==='sigsave'){ const cv=document.getElementById('sigpad'); if(!cv||!S.signFor) return;
     if(!S.sigDirty){ S.err='Draw your signature first.'; render(); return; }
     const rec={img:cv.toDataURL('image/png'),name:(S.profile&&S.profile.full_name)||'',at:new Date().toISOString()};
     const col=S.signFor.role==='auditor'?'sig_auditor':'sig_dept';
+    if(S.signFor.kind==='audit'){
+      const au=byId('audits',S.signFor.id); if(!au){S.signFor=null;render();return;}
+      const p={}; p[col]=rec; p[S.signFor.role==='auditor'?'auditor_date':'dept_date']=today();
+      if(S.signFor.role==='dept'&&!au.dept_manager) p.dept_manager=(S.profile&&S.profile.full_name)||'';
+      try{ await DB.update('audits',au.id,p); await reload(); S.signFor=null; S.err=''; toast('Signature saved'); render(); }catch(er){ S.err=er.message; render(); }
+      return;
+    }
     const car=byId('cars',S.signFor.id);
     try{ const p=collectCar(); p[col]=rec;
       if(S.signFor.role==='dept'&&car&&car.status==='open'){ p.status='closed'; p.close_date=today(); p.verifying_auditor=car.verifying_auditor||car.reviewed_by||(S.profile&&S.profile.full_name)||''; }
