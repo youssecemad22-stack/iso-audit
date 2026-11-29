@@ -106,13 +106,15 @@ if (CFG.mode === 'demo') {
   DB.demoProfiles=()=>store.profiles;
 } else {
   const URL_=CFG.supabaseUrl, KEY_=CFG.supabaseAnonKey;
-  const getSes=()=>{try{return JSON.parse(localStorage.getItem('audit_session')||'null');}catch(e){return null;}};
-  const setSes=s=>s?localStorage.setItem('audit_session',JSON.stringify(s)):localStorage.removeItem('audit_session');
+  let remember=localStorage.getItem('audit_remember')!=='0';
+  const getSes=()=>{try{return JSON.parse(localStorage.getItem('audit_session')||sessionStorage.getItem('audit_session')||'null');}catch(e){return null;}};
+  const setSes=s=>{ localStorage.removeItem('audit_session'); sessionStorage.removeItem('audit_session'); if(s) (remember?localStorage:sessionStorage).setItem('audit_session',JSON.stringify(s)); };
+  DB.setRemember=v=>{ remember=!!v; localStorage.setItem('audit_remember',v?'1':'0'); };
   const fail=async r=>{let j={};try{j=await r.json();}catch(e){} throw new Error(j.msg||j.error_description||j.message||j.error||r.statusText);};
   async function refresh(){
     const s=getSes(); if(!s||!s.refresh_token) throw new Error('expired');
     const r=await fetch(URL_+'/auth/v1/token?grant_type=refresh_token',{method:'POST',headers:{apikey:KEY_,'Content-Type':'application/json'},body:JSON.stringify({refresh_token:s.refresh_token})});
-    if(!r.ok){setSes(null);throw new Error('expired');} setSes(await r.json());
+    if(!r.ok){ if(r.status>=400&&r.status<500) setSes(null); throw new Error('expired'); } setSes(await r.json());
   }
   async function api(path,opt={}){
     const s=getSes();
@@ -139,6 +141,7 @@ if (CFG.mode === 'demo') {
     if(!r.ok) await fail(r); const j=await r.json(); if(j.access_token) setSes(j); else await DB.signIn(email,pw);
   };
   DB.signOut=async()=>{setSes(null);};
+  DB.rememberPref=()=>remember;
   DB.loadAll=async()=>{
     const out={};
     await Promise.all(TABLES.concat(['profiles']).map(async tb=>{out[tb]=await api('/rest/v1/'+tb+'?select=*&order=id.asc&limit=5000');}));
@@ -169,7 +172,7 @@ const photoStrip = ps => (ps&&ps.length)?`<div class="pph">${ps.map(p=>`<img src
 const depName = id => (byId('departments',id)||{}).name||'';
 const resLabel = r => t(r==='conforming'?'conforming':r);
 const resBadge = r => `<span class="badge b-${r==='conforming'?'ok':r}">${esc(resLabel(r))}</span>`;
-const carStage = c => { if(c.status==='closed') return 'closed'; if(c.root_cause||c.correction||c.corrective_action||c.review_decision) return (c.sig_dept?'reviewed':'sig'); return 'waiting'; };
+const carStage = c => { if(c.status==='closed') return 'closed'; return c.sig_dept?'reviewed':'sig'; };
 const stBadge = c => { if(c.status==='closed') return `<span class="badge b-closed">${t('closed')}</span>`; const st=carStage(c); const lbl={waiting:'Waiting for department response',sig:'Waiting for department signature',reviewed:'Signed by department'}[st]; const cls={waiting:'b-open',sig:'b-ofi',reviewed:'b-ok'}[st]; return (isOverdue(c)?`<span class="badge b-over">${t('overdue')}</span> `:'')+`<span class="badge ${cls}">${lbl}</span>`; };
 const toast = m => { const el=document.getElementById('toast'); el.innerHTML='<div>'+esc(m)+'</div>'; setTimeout(()=>{el.innerHTML='';},2200); };
 function expandRefs(s){ const out=[]; String(s||'').split(',').forEach(p=>{p=p.trim(); const m=p.match(/^(\d+)\s*-\s*(\d+)$/); if(m){for(let i=+m[1];i<=+m[2];i++)out.push(String(i));} else if(/^\d+$/.test(p)) out.push(p);}); return out; }
@@ -206,6 +209,7 @@ function loginView(){
   ${up?`<label class="f">${t('fullname')}<input name="name" required></label>`:''}
   <label class="f">${t('email')}<input name="email" type="email" required autocomplete="username" dir="ltr"></label>
   <label class="f">${t('password')}<input name="pw" type="password" required minlength="6" autocomplete="${up?'new-password':'current-password'}" dir="ltr"></label>
+  <label class="chk" style="display:flex;align-items:center;gap:8px;font-size:13px;cursor:pointer"><input type="checkbox" name="remember" ${(DB.rememberPref?DB.rememberPref():true)?'checked':''} style="width:auto;margin:0"> Remember me</label>
   <div class="err">${esc(S.err)}</div>
   <button class="btn" ${S.busy?'disabled':''}>${up?t('signup'):t('login')}</button>
   <button type="button" class="btn sec" data-a="authmode">${up?t('haveAcc'):t('noAcc')}</button></form></div></div>`;
@@ -249,7 +253,7 @@ function dashView(){
   const overHtml=over.length?`<div class="card"><h2>⚠ ${t('overdueList')}</h2>${carTable(over)}</div>`:'';
   const ser=quarterSeries(audits,findings);
   return layout(`${heroHtml(audits,cars,over)}<div class="noprint">${filterBar()}</div>
-  <div class="grid kpis" style="margin-bottom:14px">${kpi(audits.length,t('kAudits'))}${kpi(findings.length,t('kPoints'))}${kpi(conf==null?'—':conf+'%',t('kConf'),conf==null?'':conf>=80?'good':conf>=50?'warn':'bad')}${kpi(nc.length,t('kNC'),nc.length?'warn':'')}${kpi(open.length,t('kOpen'),open.length?'warn':'good')}${kpi(over.length,t('kOver'),over.length?'bad':'good')}${planKpi()}${kpi(majO.length,t('kMajor'),majO.length?'bad':'good')}${kpi(open.filter(c=>carStage(c)==='waiting').length,'Awaiting dept response',open.filter(c=>carStage(c)==='waiting').length?'warn':'good')}</div>
+  <div class="grid kpis" style="margin-bottom:14px">${kpi(audits.length,t('kAudits'))}${kpi(findings.length,t('kPoints'))}${kpi(conf==null?'—':conf+'%',t('kConf'),conf==null?'':conf>=80?'good':conf>=50?'warn':'bad')}${kpi(nc.length,t('kNC'),nc.length?'warn':'')}${kpi(open.length,t('kOpen'),open.length?'warn':'good')}${kpi(over.length,t('kOver'),over.length?'bad':'good')}${planKpi()}${kpi(majO.length,t('kMajor'),majO.length?'bad':'good')}${kpi(open.filter(c=>carStage(c)==='sig').length,'Awaiting dept signature',open.filter(c=>carStage(c)==='sig').length?'warn':'good')}</div>
   ${planRings()}${planMatrix()}
   <div class="grid two"><div class="card"><h2>Quarterly trend</h2>${trendChart(ser,hasConf)}</div><div class="card"><h2>Open CAR ageing</h2>${ageingHtml(open)}</div></div>
   <div class="card"><h2>Nonconformity heatmap · site × department</h2>${heatmapHtml(findings)}</div>
@@ -757,6 +761,7 @@ document.addEventListener('submit',async e=>{
   if(e.target.id!=='authForm') return; e.preventDefault();
   const f=new FormData(e.target); S.busy=true; S.err=''; render();
   try{
+    if(DB.setRemember) DB.setRemember(f.get('remember')==='on');
     if(S.authMode==='up') await DB.signUp(f.get('email'),f.get('pw'),f.get('name')); else await DB.signIn(f.get('email'),f.get('pw'));
     await boot();
   }catch(er){ S.busy=false; S.err=er.message; render(); }
