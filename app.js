@@ -53,12 +53,13 @@ en:{app:'Audit System',dash:'Dashboard',audits:'Audits',cars:'CARs',nc:'NC list'
 /* ---------------- state ---------------- */
 const S = { lang: 'en', user:null, profile:null, data:null, route:'', err:'', busy:false, filters:{site:'',dep:'',from:'',to:''}, draft:null, confirmDel:false, authMode:'in' };
 const t = k => (T[S.lang]&&T[S.lang][k]) || T.en[k] || k;
-const TABLES = ['sites','departments','audits','findings','cars','audit_plan'];
+const TABLES = ['sites','departments','audits','findings','cars','audit_plan','process_plan'];
+const PROCS=[["Lost & found", "LF", ["Finding & Recording the Items", "Identifying & Storing the Items", "Return Process", "High-value items"]], ["Service provider HK", "SH", ["Defining Requirements & Objectives", "KPIs & Performance"]], ["Service provider Maintenance", "SM", ["Defining Requirements & Objectives", "Quotation & Selection", "KPIs & Performance"]], ["Procurement", "PC", ["Procurement Financial Threshold", "Purchase Request", "Requesting Quotations", "Suppliers Selection & Awarding", "Purchase Order", "Receipt, Verification, and Approval", "Payments", "Suppliers Database", "Contracts Tracking"]], ["Edge Process", "BP", ["How to Register", "How to Handle Tour Booking", "Booking process", "Payment", "Extra services", "Upgrade and downgrade", "Contracts", "On side comments", "Hand over", "Hygiene and grooming", "Do and don't process"]], ["Marketing Process", "MK", ["Selecting Marketing Agency", "Following up Marketing Agency", "Application & website", "Tiktok", "Activation Planning", "Venue Compliance", "Safety & Security", "Branding & Materials", "Post Event", "Social Media"]], ["Energy Management", "EM", ["Energy consumption", "Monitoring"]]];
 
 /* ---------------- data layer ---------------- */
 const DB = {};
 if (CFG.mode === 'demo') {
-  const KEY='audit_demo_v3';
+  const KEY='audit_demo_v4';
   let store=null;
   DB.init = async()=>{
     store = JSON.parse(localStorage.getItem(KEY)||'null');
@@ -76,6 +77,7 @@ if (CFG.mode === 'demo') {
           store.cars.push(Object.assign({id:++store.seq,site_id:kov,department_id:d.id,finding_id:f.id,status:c.close_date?'closed':'open'},c));
         });
       });
+      store.process_plan=[]; kov_demo(store);
       store.profiles=[
         {id:'owner',email:'youssef@example.com',full_name:'Youssef Emad',role:'owner'},
         {id:'sm',email:'kov.manager@example.com',full_name:'KOV Manager',role:'site_manager',site_id:kov},
@@ -88,6 +90,7 @@ if (CFG.mode === 'demo') {
   };
   const save=()=>localStorage.setItem(KEY,JSON.stringify(store));
   const canSee=(p,s,d)=>p.role==='owner'||(p.role==='auditor'&&(!p.site_id||p.site_id===s))||(p.role==='site_manager'&&p.site_id===s)||(p.role==='dept_manager'&&p.site_id===s&&(!p.department_id||p.department_id===d));
+  function kov_demo(st){ const k=st.sites.find(x=>x.name==='Edge KOV'); k.process_mode=true; k.form_label='KOV'; st.departments.forEach(d=>d.kind='legacy'); PROCS.forEach((p,i)=>st.departments.push({id:++st.seq,name:p[0],code:p[1],site_ids:[k.id],kind:'process',sort:i+1,template:p[2].join('\n')})); }
   DB.signIn=async()=>{}; DB.signUp=async()=>{}; DB.signOut=async()=>{};
   DB.switchRole=id=>{store.me=id;save();location.reload();};
   DB.loadAll=async()=>{
@@ -97,6 +100,7 @@ if (CFG.mode === 'demo') {
     const ids=new Set(out.audits.map(a=>a.id)); out.findings=store.findings.filter(f=>ids.has(f.audit_id));
     out.cars=store.cars.filter(c=>canSee(p,c.site_id,c.department_id));
     out.audit_plan=(store.audit_plan||[]).filter(c=>canSee(p,c.site_id,c.department_id));
+    out.process_plan=(store.process_plan||[]).filter(c=>canSee(p,c.site_id,c.department_id));
     out.profiles=p.role==='owner'?store.profiles.slice():[p];
     return out;
   };
@@ -153,6 +157,8 @@ if (CFG.mode === 'demo') {
 }
 
 /* ---------------- helpers ---------------- */
+S.showLegacy=localStorage.getItem('audit_show_legacy')==='1';
+function prep(d){ if(S.showLegacy) return d; const ps=new Set((d.sites||[]).filter(x=>x.process_mode).map(x=>x.id)); if(!ps.size) return d; const proc=new Set((d.departments||[]).filter(x=>x.kind==='process').map(x=>x.id)); const hide=r=>ps.has(r.site_id)&&!proc.has(r.department_id); const aud=d.audits.filter(a=>!hide(a)); const ids=new Set(aud.map(a=>a.id)); return Object.assign({},d,{audits:aud,findings:d.findings.filter(f=>ids.has(f.audit_id)),cars:d.cars.filter(c=>!hide(c)),audit_plan:(d.audit_plan||[]).filter(c=>!hide(c))}); }
 const D = () => S.data;
 const byId = (tb,id) => (D()[tb]||[]).find(x=>x.id===id);
 const role = () => S.profile && S.profile.role;
@@ -182,7 +188,7 @@ function nextCarNo(siteId,depId){
   return pre+String(mx+1).padStart(2,'0');
 }
 function scopedSites(){ const p=S.profile; return D().sites.filter(s=>role()==='owner'||!p.site_id||s.id===p.site_id); }
-const depAt=(d,sid)=>!sid||!d.site_ids||!d.site_ids.length||d.site_ids.includes(+sid);
+const depAt=(d,sid)=>{ if(sid&&!S.showLegacy){ const st=(S.data&&S.data.sites||[]).find(x=>x.id==+sid); if(st&&st.process_mode&&d.kind!=='process') return false; } return !sid||!d.site_ids||!d.site_ids.length||d.site_ids.includes(+sid); };
 function scopedDeps(){ const p=S.profile; return D().departments.filter(d=>!(role()==='dept_manager'&&p.department_id)||d.id===p.department_id); }
 function filtered(){
   const f=S.filters; const inM=iso=>(!f.from||monthKey(iso)>=f.from)&&(!f.to||monthKey(iso)<=f.to);
@@ -196,7 +202,7 @@ const pct=(a,b)=>b?Math.round(a*100/b):null;
 
 /* ---------------- views ---------------- */
 function layout(inner){
-  const links=[['#/dash','dash'],['#/audits','audits'],['#/reports','reports'],['#/plan','plan'],['#/cars','cars'],['#/nc','nc'],['#/ceo','report']]; if(role()==='owner') links.push(['#/admin','admin']);
+  const links=[['#/dash','dash'],['#/audits','audits'],['#/reports','reports'],['#/plan','plan'],['#/cars','cars'],['#/nc','nc'],/* CEO report hidden for now: ['#/ceo','report'] */]; if(role()==='owner') links.push(['#/admin','admin']);
   const cur=S.route.split('/')[1]||'dash';
   const demo = CFG.mode==='demo' ? `<div class="demo-bar">${t('demo')} <select id="demoRole">${DB.demoProfiles().map(p=>`<option value="${p.id}" ${p.id===S.user.id?'selected':''}>${esc(p.full_name)} (${esc(p.role)})</option>`).join('')}</select></div>`:'';
   return demo+`<div class="top"><div class="top-in"><div class="brand"><img class="raya" src="${RAYA}" alt="Raya Smart Buildings">${t('app')}</div>
@@ -280,7 +286,7 @@ function reportsView(){
   }).join('');
   return layout(`<div class="spread"><h1>Internal audit reports</h1>${canAudit()?`<a class="btn acc" href="#/audit/new">+ ${t('newAudit')}</a>`:''}</div>
   <p class="s" style="margin-top:-6px">Every audit report, by site and department. Open any of them to print or save as PDF.</p>
-  <div class="card scroll">${body?`<table class="t"><thead><tr><th>Department</th><th>Audit date</th><th>Points</th><th>Compliant</th><th>Non-comp.</th><th>N/A</th><th>Open CARs</th><th>Signatures</th><th class="noprint"></th></tr></thead><tbody>${body}</tbody></table>`:`<div class="empty">${t('none')}</div>`}</div>`);
+  <div class="card scroll">${body?`<table class="t"><thead><tr><th>Department</th><th>Audit date</th><th>Points</th><th>Compliant</th><th>Non-comp.</th><th>N/A</th><th>Open CARs</th><th>Signatures</th><th class="noprint"></th></tr></thead><tbody>${body}</tbody></table>`:`<div class="empty">${t('none')}</div>`}</div><p class="s noprint" style="color:var(--mut)">${S.showLegacy?'Showing archived department-based data too.':'Older department-based audits and CARs for processes-mode sites are kept safely and hidden.'} <a href="#" data-a="legacy">${S.showLegacy?'Hide archived data':'Show archived data'}</a></p>`);
 }
 function auditsView(){
   const {audits}=filtered(); audits.sort((a,b)=>b.audit_date.localeCompare(a.audit_date)||b.id-a.id);
@@ -343,7 +349,7 @@ async function saveAudit(){
         else if(car.classification!==r.result||(r.tpl&&car.status==='open'&&car.auditor_findings!==af)) await DB.update('cars',car.id,r.tpl?{classification:r.result,auditor_findings:af}:{classification:r.result});
       }
     }
-    D()&&(S.data=await DB.loadAll()); S.draft=null; S.busy=false; toast(t('saved')); location.hash='#/audits';
+    D()&&(S.data=prep(await DB.loadAll())); S.draft=null; S.busy=false; toast(t('saved')); location.hash='#/audits';
   }catch(e){S.busy=false;S.err=e.message;render();}
 }
 function carsView(){
@@ -396,7 +402,7 @@ function planCellState(sid,did,y,q){
   return {st:od?'overdue':'planned',rec};
 }
 function planPairs(){
-  const f=S.filters, sites=scopedSites().filter(x=>!f.site||x.id==f.site), deps=scopedDeps().filter(d=>!f.dep||d.id==f.dep); const out=[];
+  const f=S.filters, sites=scopedSites().filter(x=>!x.process_mode&&(!f.site||x.id==f.site)), deps=scopedDeps().filter(d=>!f.dep||d.id==f.dep); const out=[];
   sites.forEach(s=>deps.forEach(d=>{ if(depAt(d,s.id)) out.push([s,d]); })); return out;
 }
 function planStats(y,q,pairs){ const r={total:0,done:0,overdue:0,planned:0}; pairs.forEach(([s,d])=>{const c=planCellState(s.id,d.id,y,q); if(c.st==='na')return; r.total++; r[c.st]++;}); return r; }
@@ -461,6 +467,23 @@ function heroHtml(audits,cars,over){
 }
 function animateCounts(){ document.querySelectorAll('[data-count]').forEach(el=>{ const to=+el.dataset.count, t0=performance.now(), dur=700; const suf=el.dataset.suf||''; const step=n=>{ const k=Math.min(1,(n-t0)/dur), e=1-Math.pow(1-k,3); el.textContent=Math.round(to*e)+suf; if(k<1) requestAnimationFrame(step); }; if(!matchMedia('(prefers-reduced-motion: reduce)').matches) requestAnimationFrame(step); }); }
 function planKpi(){ const c=qOf(today()), st=planStats(c.y,c.q,planPairs()); if(!st.total) return ''; const p=pct(st.done,st.total); return `<a href="#/plan" style="text-decoration:none;color:inherit"><div class="kpi ${st.overdue?'bad':p===100?'good':'warn'}"><b>${st.done}/${st.total}</b><span>Q${c.q} audit coverage (${p}%)</span></div></a>`; }
+
+const PP_ST=[['planned','Planned'],['inprogress','InProgress'],['done','Done'],['postponed','Postponed'],['cancelled','Cancelled']];
+const MON3=['Jan','Feb','Mar','Apr','May','June','July','August','Sep','Oct','Nov','Dec'];
+function procPlanHtml(y,f){
+  const sites=scopedSites().filter(x=>x.process_mode&&(!f.site||x.id==f.site)); if(!sites.length) return '';
+  return sites.map(s=>{
+    const ds=D().departments.filter(d=>d.kind==='process'&&depAt(d,s.id)).sort((a,b)=>(a.sort||0)-(b.sort||0)); if(!ds.length) return '';
+    const rec=(sid,did,m)=>(D().process_plan||[]).find(r=>r.site_id===sid&&r.department_id===did&&r.year===y&&r.month===m);
+    const rows=ds.map((d,i)=>{ const pts=String(d.template||'').split(/\r?\n/).map(x=>x.trim()).filter(x=>x&&x[0]!=='#');
+      return `<tr><td class="ppsn">${i+1}</td><td class="ppname"><b>${esc(d.name)}</b><ul>${pts.map(p=>`<li>${esc(p)}</li>`).join('')}</ul></td>${MON3.map((m,k)=>{ const r=rec(s.id,d.id,k+1); const st=r?r.status:''; const lab=(PP_ST.find(x=>x[0]===st)||[0,''])[1]; return `<td class="ppc"><button class="ppb ${st?'pp-'+st:''}" ${canPlan()?`data-pp="${s.id}|${d.id}|${y}|${k+1}"`:'disabled'} title="${esc(d.name)} - ${m}">${lab}</button></td>`; }).join('')}</tr>`; }).join('');
+    const total=ds.length*12, done=(D().process_plan||[]).filter(r=>r.site_id===s.id&&r.year===y&&r.status==='done').length;
+    return `<div class="card pp-paper"><div class="hdr"><img src="${s.logo||LOGO}" alt="logo"><h3>Annual Internal Audit Plan for the Year (${y}) - (${esc(s.form_label||s.name)})</h3></div>
+    <div class="scroll"><table class="t pptable"><thead><tr><th rowspan="2" class="ppsn">SN</th><th rowspan="2" style="text-align:start">Process</th><th colspan="3">Q1</th><th colspan="3">Q2</th><th colspan="3">Q3</th><th colspan="3">Q4</th></tr><tr>${MON3.map(m=>`<th class="ppm">${m}</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table></div>
+    <div class="pplegend">${PP_ST.map(x=>`<span><i class="ppb pp-${x[0]}"></i>${x[1]}</span>`).join('')}</div>
+    <div class="ftr pf"><span>Form code: EGN-FOR-QHSE-001-01</span><span>Version no:01</span><span style="text-align:right">Effective date: 18/10/2026<br>Page 1 of 1</span></div></div>`;
+  }).join('');
+}
 function planView(){
   const f=S.filters, y=S.planYear||qOf(today()).y, cq=qOf(today());
   const sites=scopedSites().filter(x=>!f.site||x.id==f.site), deps=scopedDeps().filter(d=>!f.dep||d.id==f.dep), pairs=planPairs();
@@ -471,13 +494,16 @@ function planView(){
   <span class="grow"></span>${planLegend()}</div></div>`;
   const qh=[1,2,3,4].map(q=>{const st=planStats(y,q,pairs), p=st.total?pct(st.done,st.total):0;
     return `<th class="qhead${st.total?'':' off'}">Q${q} ${y}<small>${st.total?`${st.done}/${st.total} audited`:'not tracked'}</small>${st.overdue?`<small class="od">${st.overdue} overdue</small>`:''}<div class="qbar"><i style="width:${p}%"></i></div></th>`;}).join('');
-  const rows=sites.map(s=>{
+  const rows=sites.filter(x=>!x.process_mode).map(s=>{
     const sds=deps.filter(d=>depAt(d,s.id)); if(!sds.length) return '';
     const doneDeps=sds.filter(d=>[1,2,3,4].some(q=>planCellState(s.id,d.id,y,q).st==='done')).length;
     const p=pct(doneDeps,sds.length);
     return `<tr class="sitehead"><td colspan="5"><div class="sb"><b>${esc(s.name)}</b><span>${doneDeps} of ${sds.length} departments audited in ${y}${p===100?' · complete':''}</span></div></td></tr>`+
       sds.map(d=>`<tr><td class="dep">${esc(d.name)}</td>${[1,2,3,4].map(q=>planCellHtml(s,d,y,q)).join('')}</tr>`).join('');
   }).join('');
+  const ppH=procPlanHtml(y,f);
+  if(ppH){ const yy=[]; for(let i=2026;i<=Math.max(cq.y+1,y);i++) yy.push(i);
+    return layout(`<div class="spread"><h1>${t('plan')}</h1><div class="row noprint"><label class="f" style="max-width:120px">Year<select data-py="1">${yy.map(v=>`<option ${v===y?'selected':''}>${v}</option>`).join('')}</select></label><button class="btn sec" data-a="print">Print / Save PDF</button></div></div><p class="s noprint" style="color:var(--mut);margin-top:0;max-width:760px">One row per process, one box per month. ${canPlan()?'Click a month box to cycle: Planned, InProgress, Done, Postponed, Cancelled, empty.':''}</p>${ppH}${rows?`<div class="card"><div class="scroll"><table class="t plan"><thead><tr><th class="depcol">${t('dept')}</th>${qh}</tr></thead><tbody>${rows}</tbody></table></div></div>`:''}<div class="err">${esc(S.err)}</div>`); }
   return layout(`<h1>${t('plan')}</h1><p class="s" style="color:var(--mut);margin-top:0;max-width:760px">One row per department, one column per quarter. ${canPlan()?'Pick the planned month in a quarter and it shows there; once the audit is entered, the day it was done replaces it.':''} Each site has its own tracking start quarter, set in Admin.</p>${bar}
   <div class="card"><div class="scroll"><table class="t plan"><thead><tr><th class="depcol">${t('dept')}</th>${qh}</tr></thead><tbody>${rows||`<tr><td colspan="5" class="empty">${t('none')}</td></tr>`}</tbody></table></div></div><div class="err">${esc(S.err)}</div>`);
 }
@@ -577,7 +603,7 @@ function docAudit(id){
   const s=byId('sites',a.site_id), dn=depName(a.department_id);
   const fs=D().findings.filter(f=>f.audit_id===a.id).sort((x,y)=>(x.sn||0)-(y.sn||0));
   const hdr=hdrDoc('Internal Audit Report - ('+siteShort(s)+')',s);
-  const meta=cont=>`<div class="v meta" style="font-weight:700;margin-bottom:6px"><span style="margin-inline-end:24px">Audited Department: ${esc(dn)}</span><span style="margin-inline-end:24px">Site: ${esc(s.full_name||s.name)}</span><span>Audit date: ${fmt(a.audit_date)}</span>${cont?'<span style="font-weight:400;margin-inline-start:14px">(continued)</span>':''}</div>`;
+  const meta=cont=>`<div class="v meta" style="font-weight:700;margin-bottom:6px"><span style="margin-inline-end:24px">${(byId('departments',a.department_id)||{}).kind==='process'?'Audited Process':'Audited Department'}: ${esc(dn)}</span><span style="margin-inline-end:24px">Site: ${esc(s.full_name||s.name)}</span><span>Audit date: ${fmt(a.audit_date)}</span>${cont?'<span style="font-weight:400;margin-inline-start:14px">(continued)</span>':''}</div>`;
   const tplDoc=fs.some(f=>f.section!=null||f.comment!=null||f.result==='na');
   let head='', data=[];
   if(tplDoc){
@@ -723,7 +749,7 @@ function render(){
   $app.innerHTML=view(); window.scrollTo(0,keepScroll); animateCounts(); autosizePv(); initSigPad();
   if(info){ const q=info.r!=null?`[data-r="${info.r}"][data-k="${info.k}"]`:`[data-d="${info.d}"]`; const el=document.querySelector(q); if(el&&el.focus){el.focus(); try{el.setSelectionRange(el.value.length,el.value.length);}catch(e){}} }
 }
-async function reload(){ S.data=await DB.loadAll(); }
+async function reload(){ S.data=prep(await DB.loadAll()); }
 async function route(){
   const h=location.hash||'#/dash'; if(S.route.split('/')[1]!=='audit'&&h.split('/')[1]!=='audit'){} 
   if(!h.startsWith('#/audit/')) S.draft=null; S.err=''; S.confirmDel=false; S.route=h; render();
@@ -733,7 +759,9 @@ window.addEventListener('hashchange',route);
 /* ---------------- events ---------------- */
 document.addEventListener('click',async e=>{
   const go=e.target.closest('[data-go]'); if(go&&!e.target.closest('[data-stop]')){ location.hash=go.dataset.go; return; }
+  const ppEl=e.target.closest('[data-pp]'); if(ppEl){ const [sid,did,y,m]=ppEl.dataset.pp.split('|').map(Number); const rec=(D().process_plan||[]).find(r=>r.site_id===sid&&r.department_id===did&&r.year===y&&r.month===m); const order=['']; PP_ST.forEach(x=>order.push(x[0])); const nx=order[(order.indexOf(rec?rec.status:'')+1)%order.length]; try{ if(rec&&!nx) await DB.remove('process_plan',rec.id); else if(rec) await DB.update('process_plan',rec.id,{status:nx}); else await DB.insert('process_plan',{site_id:sid,department_id:did,year:y,month:m,status:nx}); await reload(); S.err=''; }catch(er){S.err=er.message;} render(); return; }
   const el=e.target.closest('[data-a]'); if(!el) return; const a=el.dataset.a;
+  if(a==='legacy'){ e.preventDefault(); S.showLegacy=!S.showLegacy; localStorage.setItem('audit_show_legacy',S.showLegacy?'1':'0'); await reload(); render(); return; }
   if(a==='lang'){ S.lang=S.lang==='ar'?'en':'ar'; localStorage.setItem('audit_lang',S.lang); render(); }
   else if(a==='logout'){ await DB.signOut(); S.user=null; S.profile=null; S.data=null; render(); }
   else if(a==='authmode'){ S.authMode=S.authMode==='in'?'up':'in'; S.err=''; render(); }
