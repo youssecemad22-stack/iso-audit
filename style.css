@@ -257,3 +257,8 @@ select.ppb{appearance:none;-webkit-appearance:none;text-align:center;text-align-
 select.ppb[class*=pp-]{color:#fff}.pp-overdue{background:#d64545;border-style:solid;color:#fff}
 select.ppb option{color:#14262d;background:#fff}
 .ppc{width:62px!important;padding:3px 2px!important}select.ppb,.ppb{font-size:9px;letter-spacing:-.2px;padding:3px 0}.ppname{min-width:180px}
+.pmtable th,.pmtable td{border-bottom:1px solid #e6edef;padding:8px 10px;font-size:12.5px}.pmh{text-align:center;white-space:normal}.pmh small{display:block;font-weight:500;color:#8a9ba2;font-size:10.5px;margin-top:2px}
+.pmname{font-weight:600;white-space:normal;min-width:150px}.pmc{text-align:center;white-space:nowrap}
+.pmini{display:inline-block;min-width:34px;margin:0 2px;padding:3px 0;border:1px dashed #d5dde0;border-radius:6px;font-size:10px;font-weight:600;color:#8a9ba2;text-align:center}.pmini[class*=pp-]{color:#fff;border-style:solid}
+.dashplan th.dh{white-space:normal;min-width:92px;max-width:130px;vertical-align:bottom;text-align:start;line-height:1.25}
+.dashplan td.pc{min-width:92px}
