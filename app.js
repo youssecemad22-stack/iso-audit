@@ -53,7 +53,7 @@ en:{app:'Audit System',dash:'Dashboard',audits:'Audits',cars:'CARs',nc:'NC list'
 /* ---------------- state ---------------- */
 const S = { lang: 'en', user:null, profile:null, data:null, route:'', err:'', busy:false, filters:{site:'',dep:'',from:'',to:''}, draft:null, confirmDel:false, authMode:'in' };
 const t = k => (T[S.lang]&&T[S.lang][k]) || T.en[k] || k;
-const TABLES = ['sites','departments','audits','findings','cars','audit_plan','process_plan','site_docs'];
+const TABLES = ['sites','departments','audits','findings','cars','audit_plan','process_plan'];
 const PROCS=[["Lost & found", "LF", ["Finding & Recording the Items", "Identifying & Storing the Items", "Return Process", "High-value items"]], ["Service provider HK", "SH", ["Defining Requirements & Objectives", "KPIs & Performance"]], ["Service provider Maintenance", "SM", ["Defining Requirements & Objectives", "Quotation & Selection", "KPIs & Performance"]], ["Procurement", "PC", ["Procurement Financial Threshold", "Purchase Request", "Requesting Quotations", "Suppliers Selection & Awarding", "Purchase Order", "Receipt, Verification, and Approval", "Payments", "Suppliers Database", "Contracts Tracking"]], ["Edge Process", "BP", ["How to Register", "How to Handle Tour Booking", "Booking process", "Payment", "Extra services", "Upgrade and downgrade", "Contracts", "On side comments", "Hand over", "Hygiene and grooming", "Do and don't process"]], ["Marketing Process", "MK", ["Selecting Marketing Agency", "Following up Marketing Agency", "Application & website", "Tiktok", "Activation Planning", "Venue Compliance", "Safety & Security", "Branding & Materials", "Post Event", "Social Media"]], ["Energy Management", "EM", ["Energy consumption", "Monitoring"]]];
 
 /* ---------------- data layer ---------------- */
@@ -202,11 +202,11 @@ const pct=(a,b)=>b?Math.round(a*100/b):null;
 
 /* ---------------- views ---------------- */
 function layout(inner){
-  const links=[['#/dash','dash'],['#/audits','audits'],['#/reports','reports'],['#/plan','plan'],['#/cars','cars'],['#/nc','nc'],/* CEO report hidden for now: ['#/ceo','report'] */]; if((D().findings||[]).some(f=>f.progress)) links.push(['#/track','track']); if(role()==='owner') links.push(['#/admin','admin']);
+  const links=[['#/dash','dash'],['#/audits','audits'],['#/reports','reports'],['#/plan','plan'],['#/cars','cars'],['#/nc','nc'],/* CEO report hidden for now: ['#/ceo','report'] */]; if(role()==='owner') links.push(['#/admin','admin']);
   const cur=S.route.split('/')[1]||'dash';
   const demo = CFG.mode==='demo' ? `<div class="demo-bar">${t('demo')} <select id="demoRole">${DB.demoProfiles().map(p=>`<option value="${p.id}" ${p.id===S.user.id?'selected':''}>${esc(p.full_name)} (${esc(p.role)})</option>`).join('')}</select></div>`:'';
   return demo+`<div class="top"><div class="top-in"><div class="brand"><img class="raya" src="${RAYA}" alt="Raya Smart Buildings">${t('app')}</div>
-  <nav class="nav">${links.map(([h,k])=>`<a href="${h}" class="${cur===h.slice(2)||(cur==='audit'&&k==='audits')||(cur==='reports'&&k==='reports')||(cur==='car'&&k==='cars')? 'on':''}">${k==='reports'?'Reports':k==='track'?'Pre-inspection':t(k)}</a>`).join('')}</nav>
+  <nav class="nav">${links.map(([h,k])=>`<a href="${h}" class="${cur===h.slice(2)||(cur==='audit'&&k==='audits')||(cur==='reports'&&k==='reports')||(cur==='car'&&k==='cars')? 'on':''}">${k==='reports'?'Reports':t(k)}</a>`).join('')}</nav>
   <div class="who"><span>${esc(S.profile.full_name||S.user.email)}</span><span class="role">${t(role())}</span><button class="lang" data-a="logout">${t('logout')}</button></div></div></div><main>${inner}</main>`;
 }
 function loginView(){
@@ -352,42 +352,6 @@ async function saveAudit(){
     }
     D()&&(S.data=prep(await DB.loadAll())); S.draft=null; S.busy=false; toast(t('saved')); location.hash='#/audits';
   }catch(e){S.busy=false;S.err=e.message;render();}
-}
-
-const PROG={open:['Open','#fdecea','#b3261e'],done_pending:['Done (closed 29/11/2026)','#e6f4ea','#1e7a3c'],reconsider:['Reconsideration','#eef2fb','#2b4c9b'],acud:['ACUD to coordinate','#fff4e0','#9a5b00'],edge_wip:['Edge in progress','#e8f1fb','#1b5e9e']};
-const DOCST={todo:['To do','#fdecea','#b3261e'],wip:['In progress','#fff4e0','#9a5b00'],done:['Done','#e6f4ea','#1e7a3c']};
-const pbadge=(m,k)=>{const x=m[k]||[k||'-','#eee','#444']; return `<span style="display:inline-block;padding:2px 9px;border-radius:99px;font-size:12px;font-weight:600;background:${x[1]};color:${x[2]};white-space:nowrap">${esc(x[0])}</span>`;};
-function trackView(){
-  const all=(D().findings||[]).filter(f=>f.progress);
-  const sites=[...new Set(all.map(f=>{const a=byId('audits',f.audit_id); return a&&a.site_id;}).filter(Boolean))];
-  const F=S.trk=S.trk||{site:'',b:'',resp:'',prog:''};
-  const sid=+F.site||sites[0]; F.site=String(sid);
-  const site=byId('sites',sid)||{name:''};
-  const mine=all.filter(f=>{const a=byId('audits',f.audit_id); return a&&a.site_id===sid;});
-  const bOf=f=>(f.section||'').replace('Building ','');
-  const rows=mine.filter(f=>(!F.b||bOf(f)===F.b)&&(!F.resp||f.responsible===F.resp)&&(!F.prog||f.progress===F.prog)).sort((a,b)=>bOf(a).localeCompare(bOf(b))||a.sn-b.sn);
-  const cnt=k=>mine.filter(f=>f.progress===k).length;
-  const kp=(n,l)=>`<div class="kpi"><b>${n}</b><span>${l}</span></div>`;
-  const due=new Date('2026-12-15T00:00:00'), days=Math.ceil((due-new Date(today()+'T00:00:00'))/864e5);
-  const opt=(o,v)=>Object.keys(o).map(k=>`<option value="${k}" ${k===v?'selected':''}>${esc(o[k][0])}</option>`).join('');
-  const docs=(D().site_docs||[]).filter(d=>d.site_id===sid).sort((a,b)=>a.sort-b.sort);
-  const ca=canAudit(), cp=canPlan();
-  const dnum=docs.filter(d=>d.status==='done').length;
-  const fsel=(id,vals,cur,lab)=>`<select data-trk="${id}"><option value="">${lab}</option>${vals.map(v=>`<option value="${esc(v[0])}" ${v[0]===cur?'selected':''}>${esc(v[1])}</option>`).join('')}</select>`;
-  return layout(`<h1>Pre-inspection tracker</h1>
-  <div class="card noprint" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
-    <select data-trk="site">${sites.map(s=>`<option value="${s}" ${s===sid?'selected':''}>${esc((byId('sites',s)||{}).name)}</option>`).join('')}</select>
-    ${fsel('b',['B1','B2','B3'].map(x=>[x,'Building '+x[1]]),F.b,'All buildings')}
-    ${fsel('resp',[...new Set(mine.map(f=>f.responsible).filter(Boolean))].map(x=>[x,x]),F.resp,'All responsibilities')}
-    ${fsel('prog',Object.keys(PROG).map(k=>[k,PROG[k][0]]),F.prog,'All progress')}
-    <span style="margin-inline-start:auto;font-weight:600">${days>=0?days+' days to the 15 Dec 2026 re-inspection target':'15 Dec 2026 target passed'}</span></div>
-  <div class="grid kpis" style="margin-bottom:14px">${kp(mine.length,'Findings')}${kp(cnt('done_pending'),'Done and closed')}${kp(cnt('acud'),'ACUD to coordinate')}${kp(cnt('edge_wip'),'Edge in progress')}${kp(cnt('reconsider'),'Reconsideration')}${kp(cnt('open'),'Open')}</div>
-  <div class="card"><h2>Findings (${rows.length})</h2><div style="overflow-x:auto"><table><thead><tr><th>CAR</th><th>Bldg</th><th>Audit point</th><th>Required action</th><th>Responsible</th><th>Class</th><th>Progress</th></tr></thead><tbody>
-  ${rows.map(f=>{const c=(D().cars||[]).find(x=>x.finding_id===f.id)||{}; return `<tr><td style="white-space:nowrap">${esc(f.car_no)}</td><td>${esc(bOf(f))}</td><td>${esc(f.audit_point)}${f.comment?`<div style="font-size:12px;color:#666;margin-top:3px">${esc(f.comment)}</div>`:''}</td><td>${esc(f.corrective_action||c.corrective_action)}</td><td>${esc(f.responsible)}</td><td>${esc(c.classification||f.result)}</td><td>${ca?`<select data-prog="${f.id}">${opt(PROG,f.progress)}</select>`:pbadge(PROG,f.progress)}</td></tr>`;}).join('')||`<tr><td colspan="7" class="empty">${t('none')}</td></tr>`}
-  </tbody></table></div><p style="font-size:12px;color:#666;margin:8px 0 0">Class is a temporary default (minor) until the auditor confirms Major or Minor. The 10 Done items were closed on 29/11/2026 on the user's instruction; signatures stay with the user.</p></div>
-  <div class="card"><h2>Documents to prepare (${dnum}/${docs.length} done)</h2><div style="overflow-x:auto"><table><thead><tr><th>Document</th><th>Detail</th><th>Status</th><th>Note</th></tr></thead><tbody>
-  ${docs.map(d=>`<tr><td><b>${esc(d.title)}</b></td><td>${esc(d.detail)}</td><td>${cp?`<select data-docst="${d.id}">${opt(DOCST,d.status)}</select>`:pbadge(DOCST,d.status)}</td><td>${cp?`<input data-docnote="${d.id}" value="${esc(d.note||'')}" placeholder="Note">`:esc(d.note||'')}</td></tr>`).join('')}
-  </tbody></table></div></div>`);
 }
 function carsView(){
   const {cars}=filtered(); cars.sort((a,b)=>(isOverdue(b)-isOverdue(a))||a.status.localeCompare(b.status)||b.id-a.id);
@@ -769,7 +733,6 @@ function view(){
   switch(a){
     case 'audits': return auditsView();
     case 'reports': return reportsView();
-    case 'track': return trackView();
     case 'audit': return auditFormView(b||'new');
     case 'plan': return planView();
     case 'cars': return carsView();
@@ -863,10 +826,6 @@ document.addEventListener('change',e=>{
   const el=e.target;
   if(el.id==='demoRole'){ DB.switchRole(el.value); return; }
   if(el.dataset.pq){ S.planQ=+el.value; render(); return; }
-  if(el.dataset.trk){ S.trk=S.trk||{}; S.trk[el.dataset.trk]=el.value; if(el.dataset.trk==='site'){S.trk.b=S.trk.resp=S.trk.prog='';} render(); return; }
-  if(el.dataset.prog){ const fid=+el.dataset.prog, nx=el.value; (async()=>{ try{ await DB.update('findings',fid,{progress:nx}); await reload(); S.err=''; }catch(er){S.err=er.message;} render(); })(); return; }
-  if(el.dataset.docst){ const id=+el.dataset.docst, nx=el.value; (async()=>{ try{ await DB.update('site_docs',id,{status:nx}); await reload(); S.err=''; }catch(er){S.err=er.message;} render(); })(); return; }
-  if(el.dataset.docnote){ const id=+el.dataset.docnote, nx=el.value; (async()=>{ try{ await DB.update('site_docs',id,{note:nx}); await reload(); S.err=''; }catch(er){S.err=er.message;} render(); })(); return; }
   if(el.dataset.pps){ const [sid,did,y,m]=el.dataset.pps.split('|').map(Number); const nx=el.value; (async()=>{ try{ const rec=(D().process_plan||[]).find(r=>r.site_id===sid&&r.department_id===did&&r.year===y&&r.month===m); if(rec&&!nx) await DB.remove('process_plan',rec.id); else if(rec) await DB.update('process_plan',rec.id,{status:nx}); else if(nx) await DB.insert('process_plan',{site_id:sid,department_id:did,year:y,month:m,status:nx}); await reload(); S.err=''; }catch(er){S.err=er.message;} render(); })(); return; }
   if(el.dataset.py){ S.planYear=+el.value; render(); return; }
   if(el.dataset.plan){ const [sid,did,y,q]=el.dataset.plan.split('|').map(Number); const v=el.value; (async()=>{ try{ const rec=(D().audit_plan||[]).find(r=>r.site_id===sid&&r.department_id===did&&r.year===y&&r.quarter===q); if(v&&(v<qStart(y,q)||v>qEnd(y,q))){ S.err='The date must be inside Q'+q+' '+y; render(); return; } if(rec&&!v) await DB.remove('audit_plan',rec.id); else if(rec) await DB.update('audit_plan',rec.id,{planned_date:v}); else if(v) await DB.insert('audit_plan',{site_id:sid,department_id:did,year:y,quarter:q,planned_date:v}); await reload(); S.err=''; toast(t('saved')); render(); }catch(er){S.err=er.message;render();} })(); return; }
