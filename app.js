@@ -320,21 +320,16 @@ function carsView(){
 }
 function carView(id){
   const c=byId('cars',+id); if(!c) return layout(`<div class="empty">${t('none')}</div>`);
-  const ra=canAudit(), rr=canRespond(); const dis=(f)=>f?'':'disabled';
-  const inp=(k,ok,type='text')=>`<input type="${type}" data-c="${k}" value="${esc(c[k]||'')}" ${dis(ok)}>`;
-  const ta=(k,ok)=>`<textarea data-c="${k}" ${dis(ok)}>${esc(c[k]||'')}</textarea>`;
-  const decs=[1,2,3,4].map(n=>`<label class="dec"><input type="radio" name="dec" data-c="review_decision" value="${n}" ${c.review_decision===n?'checked':''} ${dis(ra)}><span>${t('dec'+n)}</span></label>`).join('');
-  return layout(`<div class="spread"><h1 dir="ltr">${esc(c.car_no)} ${stBadge(c)}</h1><div class="row"><a class="btn sec" href="#/doc/car/${c.id}">${t('docCar')} PDF</a><a class="btn sec" href="#/cars">${t('back')}</a></div></div>
-  <div class="card"><div class="row"><label class="f">${t('site')}<input value="${esc(siteLabel(byId('sites',c.site_id)))}" disabled></label><label class="f">${t('dept')}<input value="${esc(depName(c.department_id))}" disabled></label>
-  <label class="f">${t('classification')}<select data-c="classification" ${dis(ra)}><option value="minor" ${c.classification==='minor'?'selected':''}>Minor</option><option value="major" ${c.classification==='major'?'selected':''}>Major</option></select></label>
-  <label class="f">${t('raised')}${inp('date_raised',ra,'date')}</label></div></div>
-  <div class="card"><h2>${t('sec1')}</h2>${ta('auditor_findings',ra)}</div>
-  <div class="card"><h2>${t('sec2')}</h2><div class="stack-f">
-  <label class="f">${t('correction')}${ta('correction',rr)}</label><label class="f">${t('root')}${ta('root_cause',rr)}</label><label class="f">${t('actions')}${ta('corrective_action',rr)}</label>
-  <div class="row"><label class="f">${t('proposedBy')}${inp('proposed_by',rr)}</label><label class="f">${t('actionDate')}${inp('action_date',rr,'date')}</label></div></div></div>
-  <div class="card"><h2>${t('sec3')}</h2>${decs}<div class="row"><label class="f">${t('reviewedBy')}${inp('reviewed_by',ra)}</label><label class="f">${t('accepted')}${inp('accepted_date',ra,'date')}</label></div></div>
-  <div class="card"><h2>${t('sec4')}</h2><label class="f">${t('evidence')}${ta('objective_evidence',rr)}</label><div class="row" style="margin-top:8px"><label class="f">${t('verifier')}${inp('verifying_auditor',ra)}</label><label class="f">${t('closeDate')}${inp('close_date',ra,'date')}</label></div></div>
-  ${rr?`<div class="row"><button class="btn acc" data-a="savecar" data-id="${c.id}">${t('save')}</button>${ra?(c.status==='open'?`<button class="btn" data-a="closecar" data-id="${c.id}">${t('closeCar')}</button>`:`<button class="btn sec" data-a="reopencar" data-id="${c.id}">${t('reopen')}</button>`):''}</div><div class="err">${esc(S.err)}</div>`:''}`);
+  const closed=c.status==='closed', ra=canAudit(), rr=canRespond();
+  const {hdr,meta,blocks}=carParts(c,true);
+  const foot=`<div class="ftr"><span>Form code: ${FORM.car[0]}</span><span>Version no: 01</span><span style="text-align:right">Effective date: 18/10/2026</span></div>`;
+  const paper=`<div class="paper port editor">${hdr}${meta(false)}${blocks.join('')}${sigBlock(c,true)}${foot}</div>`;
+  const saveBtn = ((rr||ra)&&!closed) ? `<button class="btn acc" data-a="savecar" data-id="${c.id}">${t('save')}</button>` : '';
+  const closeBtn = closed
+    ? (ra ? `<button class="btn sec" data-a="reopencar" data-id="${c.id}">${t('reopen')}</button>` : '')
+    : (ra ? `<button class="btn" data-a="closecar" data-id="${c.id}">${t('closeCar')}</button>` : '');
+  const bar=`<div class="doc-tools noprint"><a class="btn sec" href="#/cars">${t('back')}</a><button class="btn sec" data-a="printdoc" data-id="${c.id}">${t('printPdf')}</button><a class="btn sec" href="#/doc/car/${c.id}">PDF preview</a>${saveBtn}${closeBtn}</div>`;
+  return layout(`<div class="spread noprint"><h1 dir="ltr">${esc(c.car_no)} ${stBadge(c)}</h1><div class="s" style="color:var(--mut)">${esc(siteLabel(byId('sites',c.site_id)))} · ${esc(depName(c.department_id))}</div></div>${bar}<div class="err">${esc(S.err)}</div><div class="paper-wrap">${paper}</div>`);
 }
 function collectCar(){
   const p={}; document.querySelectorAll('[data-c]').forEach(el=>{ if(el.type==='radio'){ if(el.checked) p.review_decision=+el.value; return; } if(el.disabled) return; let v=el.value; if(el.type==='date'&&!v) v=null; p[el.dataset.c]=v; });
@@ -577,35 +572,57 @@ function docAudit(id){
   o.blocks=expandRows(o,data,rowHtml); o.keepNext=b=>b.indexOf('class="secrow"')>-1;
   return layout(docToolbar('#/audits')+`<div class="paper-wrap">${paginateBlocks(o)}</div>`);
 }
-function docCar(id){
-  const c=byId('cars',+id); if(!c) return layout(`<div class="empty">${t('none')}</div>`);
-  const s=byId('sites',c.site_id); const box=n=>`<span class="cb">${c.review_decision===n?'X':''}</span>`;
-  const decs=['Auditor has reviewed and accepted the correction and plan for corrective action - released for review and closure at the next audit. No objective evidence required at this time','Auditor has reviewed and accepted the correction and plan for corrective action and objective evidence of implementation – closed. Objective evidence required','Auditor has reviewed, accepted and verified the correction and corrective actions proposed and objective evidence of implementation – closed or downgraded to minor. Objective evidence required','Auditor has reviewed, accepted and verified the correction and corrective actions proposed, but the effectiveness requires an on-site audit before closure. Special visit required for on-site verification'];
-  const v=x=>`<span class="v">${esc(x==null?'':x)}</span>`;
-  const blk=(h,sub,val,hh)=>`<tr><td style="background:#f4f4f4;border-bottom:0"><span class="lbl">${h}</span> ${sub}</td></tr><tr><td style="height:${hh}px" class="v">${esc(val)}</td></tr>`;
+/* ---- CAR: one builder feeds both the printed paper and the on-screen paper editor ---- */
+const fmtDT = iso => { if(!iso) return ''; const d=new Date(iso), M=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec']; const p=n=>String(n).padStart(2,'0');
+  return d.getDate()+' '+M[d.getMonth()]+' '+d.getFullYear()+', '+p(d.getHours())+':'+p(d.getMinutes()); };
+function sigBlock(c,edit){
+  const cell=(role,label,sg,ok)=>{
+    const signing=S.signFor&&S.signFor.id===c.id&&S.signFor.role===role;
+    let inner;
+    if(signing) inner=`<div class="noprint"><canvas id="sigpad" width="360" height="96" class="sigpad"></canvas><div class="row" style="gap:6px;margin-top:5px"><button class="btn sm" data-a="sigsave">Save signature</button><button class="btn sm sec" data-a="sigclear">Clear</button><button class="btn sm sec" data-a="sigcancel">Cancel</button></div></div>`;
+    else if(sg&&sg.img) inner=`<img class="sigimg" src="${sg.img}" alt="signature">`;
+    else inner=`<span class="sigempty">Not signed</span>`;
+    const btn=(ok&&edit&&!signing)?`<button class="btn sm sec noprint sigbtn" data-a="sign" data-id="${c.id}" data-role="${role}">${sg&&sg.img?'Sign again':'Sign'}</button>`:'';
+    return `<td style="width:50%;vertical-align:top"><div class="lbl">${label}</div><div class="sigline">${inner}${btn}</div><div class="signm">${sg&&sg.at?'Signed electronically by '+esc(sg.name||'')+' on '+fmtDT(sg.at):'&nbsp;'}</div></td>`;
+  };
+  return `<div class="sigblk"><table><tr>${cell('auditor','AUDITOR',c.sig_auditor,canAudit())}${cell('dept','MANAGER OF THE AUDITED DEPARTMENT',c.sig_dept,canRespond())}</tr></table></div>`;
+}
+function carParts(c,edit){
+  const s=byId('sites',c.site_id), closed=c.status==='closed', ra=canAudit(), rr=canRespond();
+  const okA=edit&&ra&&!closed, okR=edit&&rr&&!closed;
+  const V=(x,key,ok)=>edit?`<textarea class="pv" data-c="${key}" ${ok?'':'disabled'} rows="1">${esc(x||'')}</textarea>`:`<span class="v">${esc(x==null?'':x)}</span>`;
+  const D=(x,key,ok)=>edit?`<input class="pv" type="date" data-c="${key}" value="${esc(x||'')}" ${ok?'':'disabled'}>`:`<span class="v">${esc(fmt(x))}</span>`;
+  const X=(x,key,ok)=>edit?`<input class="pv" type="text" data-c="${key}" value="${esc(x||'')}" ${ok?'':'disabled'}>`:`<span class="v">${esc(x==null?'':x)}</span>`;
+  const box=n=>edit?`<label class="cbl"><input type="radio" name="dec" data-c="review_decision" value="${n}" ${c.review_decision===n?'checked':''} ${okA?'':'disabled'}><span class="cb"></span></label>`:`<span class="cb">${c.review_decision===n?'X':''}</span>`;
+  const decs=['Auditor has reviewed and accepted the correction and plan for corrective action - released for review and closure at the next audit. No objective evidence required at this time','Auditor has reviewed and accepted the correction and plan for corrective action and objective evidence of implementation - closed. Objective evidence required','Auditor has reviewed, accepted and verified the correction and corrective actions proposed and objective evidence of implementation - closed or downgraded to minor. Objective evidence required','Auditor has reviewed, accepted and verified the correction and corrective actions proposed, but the effectiveness requires an on-site audit before closure. Special visit required for on-site verification'];
+  const blk=(h,sub,val,hh)=>`<tr><td style="background:#f4f4f4;border-bottom:0"><span class="lbl">${h}</span> ${sub}</td></tr><tr><td style="height:${hh}px" class="v">${val}</td></tr>`;
   const T=(inner,first)=>`<table${first?'':' style="margin-top:-1px"'}>${inner}</table>`;
   const hdr=hdrDoc('NON-CONFORMITY & CORRECTIVE ACTION REPORT ('+siteShort(s)+')',s);
   const meta=cont=>`<div class="v meta" style="font-weight:700;margin-bottom:6px"><span style="margin-inline-end:24px">CAR No: ${esc(c.car_no)}</span><span style="margin-inline-end:24px">Site: ${esc(s.full_name||s.name)}</span><span>Department: ${esc(depName(c.department_id))}</span>${cont?'<span style="font-weight:400;margin-inline-start:14px">(continued)</span>':''}</div>`;
+  const cls=edit?`<select class="pv" data-c="classification" ${okA?'':'disabled'}><option value="minor" ${c.classification!=='major'?'selected':''}>Minor</option><option value="major" ${c.classification==='major'?'selected':''}>Major</option></select>`:`<span class="v">${c.classification==='major'?'Major':'Minor'}</span>`;
   const blocks=[
     `<div style="font-family:Arial;font-weight:700;font-size:15px;margin:14px 0 8px">CORRECTIVE ACTION REQUEST</div>`,
-    T(`<tr><td class="lbl" style="width:14%;text-align:center">Site Name</td><td>${v(s.full_name||s.name)}</td><td class="lbl" style="width:16%">DATE RAISED:</td><td style="width:20%;text-align:center">${v(fmt(c.date_raised))}</td></tr>
-  <tr><td class="lbl" style="text-align:center">Classification: Major/Minor</td><td>${v(c.classification==='major'?'Major':'Minor')}</td><td class="lbl">CAR No:</td><td style="text-align:center">${v(c.car_no)}</td></tr>`,false),
-    T(`<tr><td class="sec">SECTION 1 – AUDITOR FINDINGS</td></tr><tr><td style="min-height:48px;height:54px" class="v">${esc(c.auditor_findings)}</td></tr>`,false),
-    T(`<tr><td class="sec">SECTION 2 – RESPONSE AND PLANNED ACTIONS</td></tr>`,false),
-    T(blk('CORRECTION: -','(What action you have taken to correct the problem)',c.correction,50),false),
-    T(blk('Analysis of the Root Cause: -','(What do you think caused the problem in the first place, and why?)',c.root_cause,44),false),
-    T(blk('Description of the specific Corrective Actions taken, or planned to be taken: -','(What do you intend to do to address the Root Cause that you have identified above?)',c.corrective_action,50),false),
-    T(`<tr><td class="lbl" style="width:16%">Proposed By:</td><td style="width:26%">${v(c.proposed_by)}</td><td class="lbl" style="width:24%">Date by which Corrective Actions will be Taken:</td><td style="text-align:center">${v(fmt(c.action_date))}</td></tr>`,false),
-    T(`<tr><td class="sec" style="text-align:left" colspan="2">SECTION 3 – REVIEW BY AUDITOR</td></tr>${decs.map((x,i)=>`<tr><td style="font-size:11px">${x}</td><td style="width:34px;text-align:center">${box(i+1)}</td></tr>`).join('')}
-  <tr><td colspan="2" style="text-align:center;font-size:10.5px">JUSTIFICATION FOR THE ABOVE DECISION AND PROVIDE OBJECTIVE EVIDENCE WHERE REQUIRED.</td></tr>`,false),
-    T(`<tr><td class="lbl" style="width:22%">Response Reviewed By</td><td style="width:28%">${v(c.reviewed_by)}</td><td class="lbl" style="width:22%">Date of Acceptance:</td><td style="text-align:center">${v(fmt(c.accepted_date))}</td></tr>`,false),
-    T(`<tr><td class="sec" style="text-align:left;font-size:11.5px"><b>SECTION 4 – CAR – CLOSED.</b> Please provide the details of objective evidence of implementation of the proposed correction and corrective action.</td></tr><tr><td style="height:60px" class="v">${esc(c.objective_evidence)}</td></tr>`,false),
-    T(`<tr><td class="lbl" style="width:22%">Verifying Auditor:</td><td style="width:28%">${v(c.verifying_auditor)}</td><td class="lbl" style="width:22%">Close Out Date:</td><td style="text-align:center">${v(fmt(c.close_date))}</td></tr>`,false)
+    T(`<tr><td class="lbl" style="width:14%;text-align:center">Site Name</td><td><span class="v">${esc(s.full_name||s.name)}</span></td><td class="lbl" style="width:16%">DATE RAISED:</td><td style="width:20%;text-align:center">${D(c.date_raised,'date_raised',okA)}</td></tr><tr><td class="lbl" style="text-align:center">Classification: Major/Minor</td><td>${cls}</td><td class="lbl">CAR No:</td><td style="text-align:center"><span class="v">${esc(c.car_no)}</span></td></tr>`,false),
+    T(`<tr><td class="sec">SECTION 1 - AUDITOR FINDINGS</td></tr><tr><td style="height:${edit?150:54}px" class="v">${V(c.auditor_findings,'auditor_findings',okA)}</td></tr>`,false),
+    T(`<tr><td class="sec">SECTION 2 - RESPONSE AND PLANNED ACTIONS</td></tr>`,false),
+    T(blk('CORRECTION: -','(What action you have taken to correct the problem)',V(c.correction,'correction',okR),edit?70:50),false),
+    T(blk('Analysis of the Root Cause: -','(What do you think caused the problem in the first place, and why?)',V(c.root_cause,'root_cause',okR),edit?70:44),false),
+    T(blk('Description of the specific Corrective Actions taken, or planned to be taken: -','(What do you intend to do to address the Root Cause that you have identified above?)',V(c.corrective_action,'corrective_action',okR),edit?70:50),false),
+    T(`<tr><td class="lbl" style="width:16%">Proposed By:</td><td style="width:26%">${X(c.proposed_by,'proposed_by',okR)}</td><td class="lbl" style="width:24%">Date by which Corrective Actions will be Taken:</td><td style="text-align:center">${D(c.action_date,'action_date',okR)}</td></tr>`,false),
+    T(`<tr><td class="sec" style="text-align:left" colspan="2">SECTION 3 - REVIEW BY AUDITOR</td></tr>${decs.map((x,i)=>`<tr><td style="font-size:11px">${x}</td><td style="width:34px;text-align:center">${box(i+1)}</td></tr>`).join('')}<tr><td colspan="2" style="text-align:center;font-size:10.5px">JUSTIFICATION FOR THE ABOVE DECISION AND PROVIDE OBJECTIVE EVIDENCE WHERE REQUIRED.</td></tr>`,false),
+    T(`<tr><td class="lbl" style="width:22%">Response Reviewed By</td><td style="width:28%">${X(c.reviewed_by,'reviewed_by',okA)}</td><td class="lbl" style="width:22%">Date of Acceptance:</td><td style="text-align:center">${D(c.accepted_date,'accepted_date',okA)}</td></tr>`,false),
+    T(`<tr><td class="sec" style="text-align:left;font-size:11.5px"><b>SECTION 4 - CAR - CLOSED.</b> Please provide the details of objective evidence of implementation of the proposed correction and corrective action.</td></tr><tr><td style="height:${edit?90:60}px" class="v">${V(c.objective_evidence,'objective_evidence',okR)}</td></tr>`,false),
+    T(`<tr><td class="lbl" style="width:22%">Verifying Auditor:</td><td style="width:28%">${X(c.verifying_auditor,'verifying_auditor',okA)}</td><td class="lbl" style="width:22%">Close Out Date:</td><td style="text-align:center">${D(c.close_date,'close_date',okA)}</td></tr>`,false)
   ];
+  return {s,hdr,meta,blocks};
+}
+function docCar(id){
+  const c=byId('cars',+id); if(!c) return layout(`<div class="empty">${t('none')}</div>`);
+  const {hdr,meta,blocks}=carParts(c,false);
   const foot=(n,tot)=>`<div class="ftr pf"><span>Form code: ${FORM.car[0]}</span><span>Version no: 01</span><span style="text-align:right">Effective date: 18/10/2026<br>Page ${n} of ${tot}</span></div>`;
+  blocks.push(sigBlock(c,false));
   return layout(docToolbar('#/car/'+c.id)+`<div class="paper-wrap">${paginateBlocks({cls:'port',hdr,meta:meta(true),metaPage:cont=>cont?meta(true):'',wrap:b=>b.join(''),blocks,tail:'',foot})}</div>`);
 }
-
 /* ---------------- router / render ---------------- */
 function view(){
   if(!S.user) return loginView();
@@ -623,10 +640,21 @@ function view(){
     default: return dashView();
   }
 }
+function autosizePv(){ document.querySelectorAll('textarea.pv').forEach(t=>{ t.style.height='auto'; t.style.height=(t.scrollHeight+2)+'px'; }); }
+function initSigPad(){
+  const cv=document.getElementById('sigpad'); if(!cv) return;
+  const g=cv.getContext('2d'); g.lineWidth=2.2; g.lineCap='round'; g.lineJoin='round'; g.strokeStyle='#111';
+  let down=false, last=null;
+  const pos=e=>{ const r=cv.getBoundingClientRect(); return {x:(e.clientX-r.left)*cv.width/r.width, y:(e.clientY-r.top)*cv.height/r.height}; };
+  cv.addEventListener('pointerdown',e=>{ down=true; last=pos(e); try{cv.setPointerCapture(e.pointerId);}catch(_){} });
+  cv.addEventListener('pointermove',e=>{ if(!down) return; const p=pos(e); g.beginPath(); g.moveTo(last.x,last.y); g.lineTo(p.x,p.y); g.stroke(); last=p; S.sigDirty=true; });
+  const up=()=>{ down=false; };
+  cv.addEventListener('pointerup',up); cv.addEventListener('pointerleave',up); cv.addEventListener('pointercancel',up);
+}
 function render(){
   document.documentElement.lang=S.lang; document.documentElement.dir=S.lang==='ar'?'rtl':'ltr';
   const keepScroll=window.scrollY; const ae=document.activeElement; const info=ae&&ae.dataset&&(ae.dataset.r!=null||ae.dataset.d)?{r:ae.dataset.r,k:ae.dataset.k,d:ae.dataset.d}:null;
-  $app.innerHTML=view(); window.scrollTo(0,keepScroll); animateCounts();
+  $app.innerHTML=view(); window.scrollTo(0,keepScroll); animateCounts(); autosizePv(); initSigPad();
   if(info){ const q=info.r!=null?`[data-r="${info.r}"][data-k="${info.k}"]`:`[data-d="${info.d}"]`; const el=document.querySelector(q); if(el&&el.focus){el.focus(); try{el.setSelectionRange(el.value.length,el.value.length);}catch(e){}} }
 }
 async function reload(){ S.data=await DB.loadAll(); }
@@ -644,6 +672,16 @@ document.addEventListener('click',async e=>{
   else if(a==='logout'){ await DB.signOut(); S.user=null; S.profile=null; S.data=null; render(); }
   else if(a==='authmode'){ S.authMode=S.authMode==='in'?'up':'in'; S.err=''; render(); }
   else if(a==='print'){ window.print(); }
+  else if(a==='printdoc'){ const id=+el.dataset.id; try{ const p=collectCar(); if(p&&Object.keys(p).length) await DB.update('cars',id,p); await reload(); }catch(er){ S.err=er.message; render(); return; }
+    location.hash='#/doc/car/'+id; setTimeout(()=>window.print(),700); }
+  else if(a==='sign'){ S.signFor={id:+el.dataset.id,role:el.dataset.role}; S.sigDirty=false; S.err=''; render(); }
+  else if(a==='sigcancel'){ S.signFor=null; S.err=''; render(); }
+  else if(a==='sigclear'){ const cv=document.getElementById('sigpad'); if(cv){ const g=cv.getContext('2d'); g.clearRect(0,0,cv.width,cv.height); } S.sigDirty=false; }
+  else if(a==='sigsave'){ const cv=document.getElementById('sigpad'); if(!cv||!S.signFor) return;
+    if(!S.sigDirty){ S.err='Draw your signature first.'; render(); return; }
+    const rec={img:cv.toDataURL('image/png'),name:(S.profile&&S.profile.full_name)||'',at:new Date().toISOString()};
+    const col=S.signFor.role==='auditor'?'sig_auditor':'sig_dept';
+    try{ const p=collectCar(); p[col]=rec; await DB.update('cars',S.signFor.id,p); await reload(); S.signFor=null; S.err=''; toast('Signature saved'); render(); }catch(er){ S.err=er.message; render(); } }
   else if(a==='addrow'){ S.draft.rows.push(newRow(byId('departments',+S.draft.department_id),S.draft.audit_date)); render(); }
   else if(a==='rmrow'){ S.draft.rows.splice(+el.dataset.i,1); render(); }
   else if(a==='saveaudit'){ saveAudit(); }
@@ -665,6 +703,7 @@ document.addEventListener('click',async e=>{
 });
 document.addEventListener('input',e=>{
   const el=e.target;
+  if(el.classList&&el.classList.contains('pv')&&el.tagName==='TEXTAREA'){ el.style.height='auto'; el.style.height=(el.scrollHeight+2)+'px'; }
   if(el.dataset.r!=null&&S.draft){ S.draft.rows[+el.dataset.r][el.dataset.k]=el.value; }
   else if(el.dataset.d&&S.draft&&el.tagName!=='SELECT'){ S.draft[el.dataset.d]=el.value; }
 });
