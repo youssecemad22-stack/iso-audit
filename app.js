@@ -107,6 +107,8 @@ if (CFG.mode === 'demo') {
   DB.insert=async(tb,row)=>{store[tb]=store[tb]||[];const r=Object.assign({id:++store.seq},row);store[tb].push(r);save();return r;};
   DB.update=async(tb,id,patch)=>{const r=store[tb].find(x=>x.id===id);Object.assign(r,patch);save();return r;};
   DB.remove=async(tb,id)=>{store[tb]=store[tb].filter(x=>x.id!==id);if(tb==='audits')store.findings=store.findings.filter(f=>f.audit_id!==id);save();};
+  DB.createUser=async(u)=>{ if(store.profiles.find(x=>(x.email||'').toLowerCase()===u.email.toLowerCase())) throw new Error('A user with this email already exists'); const r=Object.assign({id:'u'+(++store.seq)},{email:u.email,full_name:u.full_name,role:u.role,site_id:u.site_id,department_id:u.department_id}); store.profiles.push(r); save(); return r.id; };
+  DB.setPassword=async()=>{};
   DB.demoProfiles=()=>store.profiles;
 } else {
   const URL_=CFG.supabaseUrl, KEY_=CFG.supabaseAnonKey;
@@ -154,6 +156,8 @@ if (CFG.mode === 'demo') {
   DB.insert=async(tb,row)=>(await api('/rest/v1/'+tb,{method:'POST',headers:{Prefer:'return=representation'},body:JSON.stringify(row)}))[0];
   DB.update=async(tb,id,patch)=>(await api('/rest/v1/'+tb+'?id=eq.'+id,{method:'PATCH',headers:{Prefer:'return=representation'},body:JSON.stringify(patch)}))[0];
   DB.remove=async(tb,id)=>{await api('/rest/v1/'+tb+'?id=eq.'+id,{method:'DELETE'});};
+  DB.createUser=async(u)=>api('/rest/v1/rpc/admin_create_user',{method:'POST',body:JSON.stringify({p_email:u.email,p_name:u.full_name,p_password:u.password,p_role:u.role,p_site:u.site_id,p_dept:u.department_id})});
+  DB.setPassword=async(id,pw)=>api('/rest/v1/rpc/admin_set_password',{method:'POST',body:JSON.stringify({p_user:id,p_password:pw})});
 }
 
 /* ---------------- helpers ---------------- */
@@ -220,7 +224,7 @@ function loginView(){
   <label class="chk" style="display:flex;align-items:center;gap:8px;font-size:13px;cursor:pointer"><input type="checkbox" name="remember" ${(DB.rememberPref?DB.rememberPref():true)?'checked':''} style="width:auto;margin:0"> Remember me</label>
   <div class="err">${esc(S.err)}</div>
   <button class="btn" ${S.busy?'disabled':''}>${up?t('signup'):t('login')}</button>
-  <button type="button" class="btn sec" data-a="authmode">${up?t('haveAcc'):t('noAcc')}</button></form></div></div>`;
+  <p class="s" style="color:var(--mut);margin:12px 0 0;text-align:center">Accounts are created by the system owner.</p></form></div></div>`;
 }
 function pendingView(){
   return layout(`<div class="card"><h2>${t('pendingT')}</h2><p>${t('pendingP')}</p><p class="s" dir="ltr">${esc(S.user.email)}</p></div>`);
@@ -356,10 +360,13 @@ async function saveAudit(){
   }catch(e){S.busy=false;S.err=e.message;render();}
 }
 function carsView(){
-  const {cars}=filtered(); cars.sort((a,b)=>(isOverdue(b)-isOverdue(a))||a.status.localeCompare(b.status)||b.id-a.id);
-  const sig=cars.filter(c=>c.status==='open'&&carStage(c)==='sig').length;
-  const banner='';
-  return layout(`<h1>${t('cars')}</h1>${filterBar()}${banner}<div class="card">${cars.length?carTable(cars):`<div class="empty">${t('none')}</div>`}</div>`);
+  const base=filtered().cars; const st=S.filters.cstatus||'all';
+  const nOpen=base.filter(c=>c.status!=='closed').length, nClosed=base.filter(c=>c.status==='closed').length;
+  const cars=base.filter(c=>st==='all'||(st==='open'?c.status!=='closed':c.status==='closed'));
+  cars.sort((a,b)=>(isOverdue(b)-isOverdue(a))||a.status.localeCompare(b.status)||b.id-a.id);
+  const chip=(k,l,n)=>`<button class="btn sm ${st===k?'':'sec'}" data-a="cstat" data-v="${k}">${l} <b>${n}</b></button>`;
+  const bar=`<div class="card"><div class="row" style="gap:8px;align-items:center"><span class="s" style="color:var(--mut)">Status</span>${chip('all','All',base.length)}${chip('open','Open',nOpen)}${chip('closed','Closed',nClosed)}</div></div>`;
+  return layout(`<h1>${t('cars')}</h1>${filterBar()}${bar}<div class="card">${cars.length?carTable(cars):`<div class="empty">${t('none')}</div>`}</div>`);
 }
 function carView(id){
   const c=byId('cars',+id); if(!c) return layout(`<div class="empty">${t('none')}</div>`);
@@ -529,7 +536,8 @@ function planView(){
 function adminView(){
   const ps=D().profiles; 
   const sel=(opts,val,attrs)=>`<select ${attrs}><option value="">—</option>${opts.map(o=>`<option value="${o.id}" ${val===o.id?'selected':''}>${esc(o.name)}</option>`).join('')}</select>`;
-  return layout(`<h1>${t('admin')}</h1><div class="card"><h2>${t('users')}</h2><p class="s" style="color:var(--mut);margin-top:0">${t('roleHelp')}</p><div class="scroll"><table class="t"><thead><tr><th>${t('email')}</th><th>${t('name')}</th><th>${t('role')}</th><th>${t('site')}</th><th>${t('dept')}</th><th></th></tr></thead><tbody>
+  return layout(`<h1>${t('admin')}</h1><div class="card"><h2>Add user</h2><p class="s" style="color:var(--mut);margin-top:0">The person sends you their email. Create their account here with a password, role, site and department. They can sign in straight away. Then send them the app link and their login yourself.</p>${S.newUser?`<div class="card" style="border-inline-start:4px solid var(--grn,#1f9d55);padding:10px 14px;margin-bottom:12px"><b>User created.</b> Send this to ${esc(S.newUser.full_name)}:<div dir="ltr" style="margin-top:6px;font-family:monospace;user-select:all">Link: ${esc(location.origin+location.pathname)}<br>Email: ${esc(S.newUser.email)}<br>Password: ${esc(S.newUser.password)}</div><div class="s" style="color:var(--mut);margin-top:6px">The password is shown only now. It is not stored anywhere you can read it later.</div><button class="btn sm sec" data-a="dismissnew" style="margin-top:6px">Done</button></div>`:''}<div class="row" style="align-items:flex-end;flex-wrap:wrap"><label class="f">Email<input id="nuEmail" type="email" dir="ltr" autocomplete="off"></label><label class="f">Full name<input id="nuName" autocomplete="off"></label><label class="f">Password<input id="nuPw" dir="ltr" autocomplete="off" placeholder="min 8 characters"></label><button class="btn sm sec" data-a="genpw" type="button">Generate</button><label class="f">Role<select id="nuRole">${['dept_manager','site_manager','auditor','owner'].map(r=>`<option value="${r}">${t(r)}</option>`).join('')}</select></label><label class="f">Site${sel(D().sites,null,'id="nuSite"')}</label><label class="f">Department${sel(D().departments,null,'id="nuDept"')}</label><button class="btn" data-a="adduser">Add user</button></div></div>
+  <div class="card"><h2>${t('users')}</h2><p class="s" style="color:var(--mut);margin-top:0">${t('roleHelp')}</p><div class="scroll"><table class="t"><thead><tr><th>${t('email')}</th><th>${t('name')}</th><th>${t('role')}</th><th>${t('site')}</th><th>${t('dept')}</th><th></th></tr></thead><tbody>
   ${ps.map(p=>`<tr><td dir="ltr">${esc(p.email)}</td><td>${esc(p.full_name)}</td><td><select data-u="${p.id}" data-k="role">${['pending','owner','site_manager','auditor','dept_manager'].map(r=>`<option value="${r}" ${p.role===r?'selected':''}>${t(r)}</option>`).join('')}</select></td><td>${sel(D().sites,p.site_id,`data-u="${p.id}" data-k="site_id"`)}</td><td>${sel(D().departments,p.department_id,`data-u="${p.id}" data-k="department_id"`)}</td><td><button class="btn sm" data-a="saveuser" data-id="${p.id}">${t('save')}</button></td></tr>`).join('')}</tbody></table></div></div>
   <div class="grid two"><div class="card"><h2>${t('sites')}</h2><p class="s" style="color:var(--mut);margin-top:0">Each site has its own logo, name and title on the printed forms. Logo: PNG or JPG, it is resized automatically. Leave empty to use the default Edge logo.</p>${D().sites.map(s=>`<div class="fr" style="margin-bottom:10px"><div class="head"><b>${esc(s.name)}</b></div><div class="row" style="align-items:flex-end"><img id="lp${s.id}" src="${s.logo||LOGO}" style="height:44px;max-width:140px;object-fit:contain;border:1px solid var(--line);padding:3px;background:#fff"><label class="f">Logo<input type="file" accept="image/*" data-logo="${s.id}"></label></div><label class="f">Site name<input data-sid="${s.id}" data-sk="name" value="${esc(s.name)}"></label><label class="f">Full site name on forms<input data-sid="${s.id}" data-sk="full_name" value="${esc(s.full_name||'')}" placeholder="e.g. Edge Innovation Center - LARZ Branch"></label><label class="f">Form title label (shown in brackets)<input data-sid="${s.id}" data-sk="form_label" value="${esc(s.form_label||'')}" placeholder="e.g. ${esc(s.name.replace(/^Edge\s+/,''))}"></label><label class="f">Audit plan tracking starts (e.g. 2026-Q4)<input data-sid="${s.id}" data-sk="plan_start" value="${esc(s.plan_start||'')}" placeholder="default ${PLAN_START.y}-Q${PLAN_START.q}" pattern="\\d{4}-Q[1-4]"></label><button class="btn sm" data-a="savesite" data-id="${s.id}">${t('save')}</button></div>`).join('')}<div class="fr" style="margin-top:12px"><div class="head"><b>Add a new site</b></div><div class="row" style="align-items:flex-end"><img id="lpnew" src="${LOGO}" style="height:44px;max-width:140px;object-fit:contain;border:1px solid var(--line);padding:3px;background:#fff"><label class="f">Logo (optional)<input type="file" accept="image/*" data-logo="new"></label></div><label class="f">Site name<input id="newSite"></label><label class="f">Full site name on forms (optional)<input id="newSiteFull"></label><label class="f">Form title label (optional)<input id="newSiteLabel"></label><button class="btn sm" data-a="addsite">${t('add')}</button></div></div>
   <div class="card"><h2>${t('deps')}</h2><p class="s" style="color:var(--mut);margin-top:0">A department applies to all sites unless you tick specific sites. The code is used in CAR numbers (CAR-CODE-01). Changing a code only affects new CARs.</p>${D().departments.map(d=>`<div class="fr" style="margin-bottom:8px"><div class="row" style="align-items:flex-end"><label class="f">Name<input data-did="${d.id}" data-dk="name" value="${esc(d.name)}"></label><label class="f" style="min-width:80px;max-width:90px">Code<input data-did="${d.id}" data-dk="code" value="${esc(d.code)}" maxlength="4" dir="ltr"></label><button class="btn sm" data-a="savedep" data-id="${d.id}">${t('save')}</button></div><div class="s" style="margin-top:6px"><span style="color:var(--mut)">Sites (none ticked = all sites):</span> ${D().sites.map(x=>`<label style="margin-inline-end:12px;white-space:nowrap"><input type="checkbox" data-did="${d.id}" data-dk="site" value="${x.id}" ${d.site_ids&&d.site_ids.includes(x.id)?'checked':''}> ${esc(x.name)}</label>`).join('')}</div><label class="f" style="margin-top:8px">Audit questions for this department (one per line; start a line with # for a section heading)<textarea data-did="${d.id}" data-dk="template" rows="6" placeholder="# Section name, then one question per line">${esc(d.template||'')}</textarea></label></div>`).join('')}<div class="row" style="margin-top:10px"><label class="f">${t('name')}<input id="newDep"></label><label class="f" style="min-width:90px">${t('code')}<input id="newDepCode" maxlength="4" dir="ltr"></label><button class="btn sm" data-a="adddep">${t('add')}</button></div></div></div><div class="err">${esc(S.err)}</div>`);
@@ -811,6 +819,18 @@ document.addEventListener('click',async e=>{
   }
   else if(a==='savesite'){ const id=+el.dataset.id, p={}; document.querySelectorAll('[data-sid="'+id+'"]').forEach(i=>{p[i.dataset.sk]=i.value.trim()||null;}); if(!p.name){S.err='Site name is required';render();return;} if(p.plan_start){p.plan_start=p.plan_start.toUpperCase(); if(!/^\d{4}-Q[1-4]$/.test(p.plan_start)){S.err='Plan start must look like 2027-Q1';render();return;}} if(S.logoDraft&&S.logoDraft[id]) p.logo=S.logoDraft[id]; try{ await DB.update('sites',id,p); if(S.logoDraft) delete S.logoDraft[id]; await reload(); S.err=''; toast(t('saved')); render(); }catch(er){S.err=er.message;render();} }
   else if(a==='savedep'){ const id=+el.dataset.id, p={}, ids=[]; document.querySelectorAll('[data-did="'+id+'"]').forEach(i=>{ if(i.dataset.dk==='site'){ if(i.checked) ids.push(+i.value); } else p[i.dataset.dk]=i.value.trim(); }); p.code=(p.code||'').toUpperCase(); p.template=p.template||null; p.site_ids=(ids.length&&ids.length<D().sites.length)?ids:null; if(!p.name||!p.code){S.err='Name and code are required';render();return;} try{ await DB.update('departments',id,p); await reload(); S.err=''; toast(t('saved')); render(); }catch(er){S.err=er.message;render();} }
+  else if(a==='cstat'){ S.filters.cstatus=el.dataset.v; render(); }
+  else if(a==='genpw'){ const cs='abcdefghjkmnpqrstuvwxyzABCDEFGHJKMNPQRSTUVWXYZ23456789'; const b=new Uint32Array(12); crypto.getRandomValues(b); document.getElementById('nuPw').value=[...b].map(x=>cs[x%cs.length]).join(''); }
+  else if(a==='dismissnew'){ S.newUser=null; render(); }
+  else if(a==='adduser'){
+    const g=i=>document.getElementById(i).value.trim(); const u={email:g('nuEmail').toLowerCase(),full_name:g('nuName'),password:document.getElementById('nuPw').value,role:g('nuRole'),site_id:g('nuSite')?+g('nuSite'):null,department_id:g('nuDept')?+g('nuDept'):null};
+    if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(u.email)){S.err='Enter a valid email';render();return;}
+    if(!u.full_name){S.err='Enter the full name';render();return;}
+    if(u.password.length<8){S.err='Password must be at least 8 characters';render();return;}
+    if(u.role!=='owner'&&!u.site_id){S.err='Choose a site for this role';render();return;}
+    if(u.role==='dept_manager'&&!u.department_id){S.err='Choose a department for a department manager';render();return;}
+    try{ await DB.createUser(u); S.err=''; S.newUser={email:u.email,full_name:u.full_name,password:u.password}; await reload(); render(); }catch(er){ S.err=/already|exists|duplicate/i.test(er.message)?'A user with this email already exists':er.message; render(); }
+  }
   else if(a==='saveuser'){
     const id=el.dataset.id; const p={}; document.querySelectorAll(`[data-u="${id}"]`).forEach(x=>{ p[x.dataset.k]=x.value===''?null:(x.dataset.k==='role'?x.value:+x.value); });
     try{ await DB.update('profiles',id,p); await reload(); toast(t('saved')); render(); }catch(er){S.err=er.message;render();}
