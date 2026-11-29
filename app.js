@@ -169,8 +169,8 @@ const photoStrip = ps => (ps&&ps.length)?`<div class="pph">${ps.map(p=>`<img src
 const depName = id => (byId('departments',id)||{}).name||'';
 const resLabel = r => t(r==='conforming'?'conforming':r);
 const resBadge = r => `<span class="badge b-${r==='conforming'?'ok':r}">${esc(resLabel(r))}</span>`;
-const carStage = c => c.status==='closed'?'closed':(c.review_decision?'reviewed':((c.root_cause||c.correction||c.corrective_action)?'responded':'waiting'));
-const stBadge = c => { if(c.status==='closed') return `<span class="badge b-closed">${t('closed')}</span>`; const st=carStage(c); const lbl={waiting:'Waiting for department',responded:'Response received',reviewed:'Reviewed'}[st]; const cls={waiting:'b-open',responded:'b-ofi',reviewed:'b-ok'}[st]; return (isOverdue(c)?`<span class="badge b-over">${t('overdue')}</span> `:'')+`<span class="badge ${cls}">${lbl}</span>`; };
+const carStage = c => { if(c.status==='closed') return 'closed'; if(c.root_cause||c.correction||c.corrective_action||c.review_decision) return (c.sig_dept?'reviewed':'sig'); return 'waiting'; };
+const stBadge = c => { if(c.status==='closed') return `<span class="badge b-closed">${t('closed')}</span>`; const st=carStage(c); const lbl={waiting:'Waiting for department response',sig:'Waiting for department signature',reviewed:'Signed by department'}[st]; const cls={waiting:'b-open',sig:'b-ofi',reviewed:'b-ok'}[st]; return (isOverdue(c)?`<span class="badge b-over">${t('overdue')}</span> `:'')+`<span class="badge ${cls}">${lbl}</span>`; };
 const toast = m => { const el=document.getElementById('toast'); el.innerHTML='<div>'+esc(m)+'</div>'; setTimeout(()=>{el.innerHTML='';},2200); };
 function expandRefs(s){ const out=[]; String(s||'').split(',').forEach(p=>{p=p.trim(); const m=p.match(/^(\d+)\s*-\s*(\d+)$/); if(m){for(let i=+m[1];i<=+m[2];i++)out.push(String(i));} else if(/^\d+$/.test(p)) out.push(p);}); return out; }
 function nextCarNo(siteId,depId){
@@ -325,7 +325,9 @@ async function saveAudit(){
 }
 function carsView(){
   const {cars}=filtered(); cars.sort((a,b)=>(isOverdue(b)-isOverdue(a))||a.status.localeCompare(b.status)||b.id-a.id);
-  return layout(`<h1>${t('cars')}</h1>${filterBar()}<div class="card">${cars.length?carTable(cars):`<div class="empty">${t('none')}</div>`}</div>`);
+  const sig=cars.filter(c=>c.status==='open'&&carStage(c)==='sig').length;
+  const banner=sig?`<div class="card noprint" style="border-inline-start:4px solid var(--amb);padding:10px 14px"><b>${sig} open CAR${sig>1?'s':''}</b> ${sig>1?'stand':'stands'} only on the department signature. Once the department manager signs section 2, the CAR closes automatically.</div>`:'';
+  return layout(`<h1>${t('cars')}</h1>${filterBar()}${banner}<div class="card">${cars.length?carTable(cars):`<div class="empty">${t('none')}</div>`}</div>`);
 }
 function carView(id){
   const c=byId('cars',+id); if(!c) return layout(`<div class="empty">${t('none')}</div>`);
@@ -338,7 +340,8 @@ function carView(id){
     ? (ra ? `<button class="btn sec" data-a="reopencar" data-id="${c.id}">${t('reopen')}</button>` : '')
     : (ra ? `<button class="btn" data-a="closecar" data-id="${c.id}">${t('closeCar')}</button>` : '');
   const bar=`<div class="doc-tools noprint"><a class="btn sec" href="#/cars">${t('back')}</a><button class="btn sec" data-a="printdoc" data-id="${c.id}">${t('printPdf')}</button><a class="btn sec" href="#/doc/car/${c.id}">PDF preview</a>${saveBtn}${closeBtn}</div>`;
-  return layout(`<div class="spread noprint"><h1 dir="ltr">${esc(c.car_no)} ${stBadge(c)}</h1><div class="s" style="color:var(--mut)">${esc(siteLabel(byId('sites',c.site_id)))} · ${esc(depName(c.department_id))}</div></div>${bar}<div class="err">${esc(S.err)}</div><div class="paper-wrap">${paper}</div>`);
+  const note=(carStage(c)==='sig')?`<div class="card noprint" style="border-inline-start:4px solid var(--amb);padding:10px 14px"><b>Waiting for the department signature.</b> When the manager of the audited department signs section 2 at the bottom of this page, the CAR closes automatically with that date.</div>`:'';
+  return layout(`${note}<div class="spread noprint"><h1 dir="ltr">${esc(c.car_no)} ${stBadge(c)}</h1><div class="s" style="color:var(--mut)">${esc(siteLabel(byId('sites',c.site_id)))} · ${esc(depName(c.department_id))}</div></div>${bar}<div class="err">${esc(S.err)}</div><div class="paper-wrap">${paper}</div>`);
 }
 function collectCar(){
   const p={}; document.querySelectorAll('[data-c]').forEach(el=>{ if(el.type==='radio'){ if(el.checked) p.review_decision=+el.value; return; } if(el.disabled) return; let v=el.value; if(el.type==='date'&&!v) v=null; p[el.dataset.c]=v; });
@@ -709,7 +712,10 @@ document.addEventListener('click',async e=>{
     if(!S.sigDirty){ S.err='Draw your signature first.'; render(); return; }
     const rec={img:cv.toDataURL('image/png'),name:(S.profile&&S.profile.full_name)||'',at:new Date().toISOString()};
     const col=S.signFor.role==='auditor'?'sig_auditor':'sig_dept';
-    try{ const p=collectCar(); p[col]=rec; await DB.update('cars',S.signFor.id,p); await reload(); S.signFor=null; S.err=''; toast('Signature saved'); render(); }catch(er){ S.err=er.message; render(); } }
+    const car=byId('cars',S.signFor.id);
+    try{ const p=collectCar(); p[col]=rec;
+      if(S.signFor.role==='dept'&&car&&car.status==='open'){ p.status='closed'; p.close_date=today(); p.verifying_auditor=car.verifying_auditor||car.reviewed_by||(S.profile&&S.profile.full_name)||''; }
+      await DB.update('cars',S.signFor.id,p); await reload(); S.signFor=null; S.err=''; toast('Signature saved'); render(); }catch(er){ S.err=er.message; render(); } }
   else if(a==='addrow'){ S.draft.rows.push(newRow(byId('departments',+S.draft.department_id),S.draft.audit_date)); render(); }
   else if(a==='rmrow'){ S.draft.rows.splice(+el.dataset.i,1); render(); }
   else if(a==='saveaudit'){ saveAudit(); }
