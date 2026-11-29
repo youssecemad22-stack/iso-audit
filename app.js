@@ -187,7 +187,7 @@ const stBadge = c => { if(c.status==='closed') return `<span class="badge b-clos
 const toast = m => { const el=document.getElementById('toast'); el.innerHTML='<div>'+esc(m)+'</div>'; setTimeout(()=>{el.innerHTML='';},2200); };
 function expandRefs(s){ const out=[]; String(s||'').split(',').forEach(p=>{p=p.trim(); const m=p.match(/^(\d+)\s*-\s*(\d+)$/); if(m){for(let i=+m[1];i<=+m[2];i++)out.push(String(i));} else if(/^\d+$/.test(p)) out.push(p);}); return out; }
 const ACUD_CODE={SH:'HK',SM:'MT',BP:'OP'};
-function carCode(siteId,dep){ const st=byId('sites',+siteId); return (st&&/ACUD/i.test(st.name)&&ACUD_CODE[dep.code])||dep.code; }
+function carCode(siteId,dep){ const st=byId('sites',+siteId); return (st&&/ACUD|BM/i.test(st.name)&&ACUD_CODE[dep.code])||dep.code; }
 function nextCarNo(siteId,depId){
   const dep=byId('departments',depId); const pre='CAR-'+carCode(siteId,dep)+'-'; let mx=0;
   D().cars.filter(c=>c.site_id===siteId&&c.car_no.startsWith(pre)).forEach(c=>{mx=Math.max(mx,parseInt(c.car_no.slice(pre.length),10)||0);});
