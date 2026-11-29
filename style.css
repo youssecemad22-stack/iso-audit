@@ -230,3 +230,16 @@ select.pv{appearance:auto;padding:1px 2px}
 .signm{font-family:Arial,Helvetica,sans-serif;font-size:10.5px;color:#333;margin-top:3px}
 .sigpad{border:1px dashed #9fb0b6;background:#fcfdfd;border-radius:4px;touch-action:none;cursor:crosshair;display:block}
 @media print{ .pv::-webkit-calendar-picker-indicator, .sigpad{display:none!important} }
+
+/* ---- finding photos + CEO report ---- */
+.phb{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;align-items:center}
+.ph{position:relative;display:block;width:74px;height:74px;border:1px solid var(--line);border-radius:8px;overflow:hidden;background:#f7fafb}
+.ph img{width:100%;height:100%;object-fit:cover;display:block}
+.phx{position:absolute;top:2px;inset-inline-end:2px;width:18px;height:18px;border:0;border-radius:99px;background:rgba(0,0,0,.62);color:#fff;font-size:12px;line-height:1;cursor:pointer;padding:0}
+.phadd{display:flex;align-items:center;justify-content:center;width:74px;height:74px;border:1px dashed #b9c8cd;border-radius:8px;color:#8a9ba2;font-size:22px;cursor:pointer;background:#fbfdfd;position:relative}
+.phadd:hover{border-color:var(--acc);color:var(--acc);background:#f2fbf8}
+.phadd input{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%;height:100%}
+.pph{margin-top:5px;display:flex;flex-wrap:wrap;gap:4px}
+.pph img{height:52px;border:1px solid #bbb;display:block}
+.t tr.tot td{background:#f1f6f7;border-top:2px solid var(--line)}
+.t .od{color:#b32d2d;font-weight:600}
