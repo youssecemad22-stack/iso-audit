@@ -626,7 +626,7 @@ function docAudit(id){
     head='<thead><tr><th style="width:6%;font-size:12px">SN</th><th style="width:64%">Audit Point</th><th style="width:30%;font-size:12px">Conformity / Nonconformity</th></tr></thead>';
     let lastSec=null,n=0;
     fs.forEach(f=>{
-      if(f.section&&f.section!==lastSec) data.push({sec:f.section});
+      if(f.section&&f.section!==lastSec&&!/^Added by Instinct/.test(f.section)) data.push({sec:f.section});
       lastSec=f.section; n++;
       data.push({sn:n, ph:f.photos, point:f.audit_point, status:f.result==='conforming'?'Conformity':f.result==='na'?'N/A':`Nonconformity - ${f.result==='major'?'Major':'Minor'}${f.car_no?' ('+f.car_no+')':''}`, comment:f.comment||'', field:'comment'});
     });
