@@ -57,6 +57,7 @@ const TABLES = ['sites','departments','audits','findings','cars','audit_plan','p
 const PROCS=[["Lost & found", "LF", ["Finding & Recording the Items", "Identifying & Storing the Items", "Return Process", "High-value items"]], ["Service provider HK", "SH", ["Defining Requirements & Objectives", "KPIs & Performance"]], ["Service provider Maintenance", "SM", ["Defining Requirements & Objectives", "Quotation & Selection", "KPIs & Performance"]], ["Procurement", "PC", ["Procurement Financial Threshold", "Purchase Request", "Requesting Quotations", "Suppliers Selection & Awarding", "Purchase Order", "Receipt, Verification, and Approval", "Payments", "Suppliers Database", "Contracts Tracking"]], ["Edge Process", "BP", ["How to Register", "How to Handle Tour Booking", "Booking process", "Payment", "Extra services", "Upgrade and downgrade", "Contracts", "On side comments", "Hand over", "Hygiene and grooming", "Do and don't process"]], ["Marketing Process", "MK", ["Selecting Marketing Agency", "Following up Marketing Agency", "Application & website", "Tiktok", "Activation Planning", "Venue Compliance", "Safety & Security", "Branding & Materials", "Post Event", "Social Media"]], ["Energy Management", "EM", ["Energy consumption", "Monitoring"]]];
 
 /* ---------------- data layer ---------------- */
+const DOCS_ON = false; // set true to show the Documents tab (data and code stay in place)
 const DB = {};
 if (CFG.mode === 'demo') {
   const KEY='audit_demo_v4';
@@ -222,7 +223,7 @@ const pct=(a,b)=>b?Math.round(a*100/b):null;
 
 /* ---------------- views ---------------- */
 function layout(inner){
-  const links=[['#/dash','dash'],['#/audits','audits'],['#/reports','reports'],['#/plan','plan'],['#/cars','cars'],['#/nc','nc'],['#/docs','docs'],/* CEO report hidden for now: ['#/ceo','report'] */]; if(role()==='owner') links.push(['#/admin','admin']);
+  const links=[['#/dash','dash'],['#/audits','audits'],['#/reports','reports'],['#/plan','plan'],['#/cars','cars'],['#/nc','nc'],...(DOCS_ON?[['#/docs','docs']]:[]),/* CEO report hidden for now: ['#/ceo','report'] */]; if(role()==='owner') links.push(['#/admin','admin']);
   const cur=S.route.split('/')[1]||'dash';
   const demo = CFG.mode==='demo' ? `<div class="demo-bar">${t('demo')} <select id="demoRole">${DB.demoProfiles().map(p=>`<option value="${p.id}" ${p.id===S.user.id?'selected':''}>${esc(p.full_name)} (${esc(p.role)})</option>`).join('')}</select></div>`:'';
   return demo+`<div class="top"><div class="top-in"><div class="brand"><img class="raya" src="${RAYA}" alt="Raya Smart Buildings">${t('app')}</div>
@@ -807,6 +808,7 @@ function view(){
   if(!S.user) return loginView();
   if(role()==='pending') return pendingView();
   const [,a,b,c]=S.route.split('/');
+  if(!DOCS_ON&&(a==='docs'||(a==='doc'&&b==='master'))){ location.hash='#/dash'; return layout(''); }
   switch(a){
     case 'audits': return auditsView();
     case 'reports': return reportsView();
