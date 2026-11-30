@@ -12,7 +12,7 @@ const monthKey = iso => iso.slice(0,7);
 
 /* ---------------- translations ---------------- */
 const T = {
-ar:{app:'نظام الأوديت',dash:'لوحة المتابعة',audits:'الأوديتات',cars:'الـ CAR',nc:'قايمة الـ NC',admin:'الإدارة',logout:'خروج',login:'دخول',signup:'حساب جديد',email:'الايميل',password:'الباسورد',fullname:'الاسم',
+ar:{app:'نظام الأوديت',dash:'لوحة المتابعة',audits:'الأوديتات',cars:'الـ CAR',nc:'قايمة الـ NC',docs:'المستندات',admin:'الإدارة',logout:'خروج',login:'دخول',signup:'حساب جديد',email:'الايميل',password:'الباسورد',fullname:'الاسم',
  loginSub:'سجل دخولك لمتابعة الأوديت',haveAcc:'عندي حساب',noAcc:'مفيش حساب؟ اعمل واحد',pendingT:'حسابك مستني الموافقة',pendingP:'مدير النظام لازم يحدد صلاحياتك (القسم والمكان). كلمه وهيفتحلك.',
  site:'المكان',dept:'القسم',allSites:'كل الأماكن',allDeps:'كل الأقسام',from:'من شهر',to:'إلى شهر',
  kAudits:'أوديتات',kPoints:'نقاط تم فحصها',kConf:'نسبة المطابقة',kNC:'عدم مطابقة',kOpen:'CAR مفتوحة',report:'تقرير الـCEO',plan:'Audit Plan',kOver:'CAR متأخرة',kMajor:'Major مفتوحة',
@@ -30,7 +30,7 @@ ar:{app:'نظام الأوديت',dash:'لوحة المتابعة',audits:'ال�
  ctx:'لكل مكان',all:'الكل',demo:'نسخة تجريبية: البيانات على المتصفح بس. بدّل الدور:',view:'فتح',actionsC:'إجراءات',
  roleHelp:'مدير النظام يشوف كل الأماكن. مدير المكان يشوف مكانه بس. مدير القسم يشوف قسمه في مكانه بس.',
  count:'العدد',carsOpenSite:'مفتوحة',lastAudit:'آخر أوديت',reqSite:'اختار المكان والقسم',dueSoon:'قريب'},
-en:{app:'Audit System',dash:'Dashboard',audits:'Audits',cars:'CARs',nc:'NC list',admin:'Admin',logout:'Sign out',login:'Sign in',signup:'Create account',email:'Email',password:'Password',fullname:'Full name',
+en:{app:'Audit System',dash:'Dashboard',audits:'Audits',cars:'CARs',nc:'NC list',admin:'Admin',docs:'Documents',logout:'Sign out',login:'Sign in',signup:'Create account',email:'Email',password:'Password',fullname:'Full name',
  loginSub:'Sign in to follow your audits',haveAcc:'I have an account',noAcc:'No account? Create one',pendingT:'Your account is waiting for approval',pendingP:'The system owner must assign your access (department and site). Ask them to open it.',
  site:'Site',dept:'Department',allSites:'All sites',allDeps:'All departments',from:'From month',to:'To month',
  report:'CEO report',plan:'Audit Plan',kAudits:'Audits',kPoints:'Points checked',kConf:'Conformity',kNC:'Nonconformities',kOpen:'Open CARs',kOver:'Overdue CARs',kMajor:'Open Majors',
@@ -109,6 +109,13 @@ if (CFG.mode === 'demo') {
   DB.remove=async(tb,id)=>{store[tb]=store[tb].filter(x=>x.id!==id);if(tb==='audits')store.findings=store.findings.filter(f=>f.audit_id!==id);save();};
   DB.createUser=async(u)=>{ if(store.profiles.find(x=>(x.email||'').toLowerCase()===u.email.toLowerCase())) throw new Error('A user with this email already exists'); const r=Object.assign({id:'u'+(++store.seq)},{email:u.email,full_name:u.full_name,role:u.role,site_id:u.site_id,department_id:u.department_id}); store.profiles.push(r); save(); return r.id; };
   DB.setPassword=async()=>{};
+  const dvis=(p,d)=>p.role==='owner'||(p.role==='auditor'&&(!p.site_id||p.site_id===d.site_id))||((p.role==='site_manager'||p.role==='dept_manager')&&p.site_id===d.site_id&&d.status==='approved');
+  const rd=file=>new Promise((res,rej)=>{const fr=new FileReader(); fr.onload=()=>res(fr.result); fr.onerror=rej; fr.readAsDataURL(file);});
+  DB.docsLoad=async()=>{ const p=store.profiles.find(x=>x.id===store.me); const docs=(store.documents||[]).filter(d=>dvis(p,d)); return {docs,vers:(store.doc_versions||[]).filter(v=>docs.some(d=>d.id===v.document_id)).sort((a,b)=>b.id-a.id)}; };
+  DB.verAdd=async(doc,vm,file)=>{ const data=await rd(file); store.doc_versions=store.doc_versions||[]; const r=Object.assign({id:++store.seq,document_id:doc.id,site_id:doc.site_id,uploaded_at:new Date().toISOString(),file_path:doc.site_id+'/'+file.name,file_name:file.name,file_size:file.size,mime_type:file.type,file_data:data},vm); store.doc_versions.push(r); save(); return r; };
+  DB.docCreate=async(m,vm,file)=>{ store.documents=store.documents||[]; if(store.documents.find(d=>d.site_id===m.site_id&&d.code.toLowerCase()===m.code.toLowerCase())) throw new Error('This code already exists for this site'); const d=Object.assign({id:++store.seq,created_at:new Date().toISOString(),status:'draft'},m); store.documents.push(d); await DB.verAdd(d,vm,file); return d; };
+  DB.fileOpen=async(v)=>{ const w=window.open(); if(w){ w.document.write('<iframe src="'+v.file_data+'" style="border:0;width:100%;height:100%"></iframe>'); } };
+  DB.docDelete=async(d)=>{ store.documents=(store.documents||[]).filter(x=>x.id!==d.id); store.doc_versions=(store.doc_versions||[]).filter(v=>v.document_id!==d.id); save(); };
   DB.demoProfiles=()=>store.profiles;
 } else {
   const URL_=CFG.supabaseUrl, KEY_=CFG.supabaseAnonKey;
@@ -157,6 +164,13 @@ if (CFG.mode === 'demo') {
   DB.update=async(tb,id,patch)=>(await api('/rest/v1/'+tb+'?id=eq.'+id,{method:'PATCH',headers:{Prefer:'return=representation'},body:JSON.stringify(patch)}))[0];
   DB.remove=async(tb,id)=>{await api('/rest/v1/'+tb+'?id=eq.'+id,{method:'DELETE'});};
   DB.createUser=async(u)=>api('/rest/v1/rpc/admin_create_user',{method:'POST',body:JSON.stringify({p_email:u.email,p_name:u.full_name,p_password:u.password,p_role:u.role,p_site:u.site_id,p_dept:u.department_id})});
+  DB.docsLoad=async()=>{ const [docs,vers]=await Promise.all([api('/rest/v1/documents?select=*&order=code.asc&limit=5000'),api('/rest/v1/document_versions?select=*&order=id.desc&limit=10000')]); return {docs,vers}; };
+  const upl=async(siteId,file)=>{ const safe=file.name.replace(/[^A-Za-z0-9._-]+/g,'_').slice(-80); const path=siteId+'/'+Date.now()+'-'+safe; await api('/storage/v1/object/site-docs/'+path,{method:'POST',body:file,headers:{'Content-Type':file.type||'application/octet-stream'}}); return path; };
+  const rmf=async p=>{ try{ await api('/storage/v1/object/site-docs/'+p,{method:'DELETE'}); }catch(_){} };
+  DB.verAdd=async(doc,vm,file)=>{ const path=await upl(doc.site_id,file); try{ return (await api('/rest/v1/document_versions',{method:'POST',headers:{Prefer:'return=representation'},body:JSON.stringify(Object.assign({},vm,{document_id:doc.id,site_id:doc.site_id,file_path:path,file_name:file.name,file_size:file.size,mime_type:file.type||null}))}))[0]; }catch(e){ await rmf(path); throw e; } };
+  DB.docCreate=async(m,vm,file)=>{ let d; try{ d=(await api('/rest/v1/documents',{method:'POST',headers:{Prefer:'return=representation'},body:JSON.stringify(Object.assign({status:'draft'},m))}))[0]; }catch(e){ throw new Error(/duplicate|unique/i.test(e.message)?'This code already exists for this site':e.message); } try{ await DB.verAdd(d,vm,file); }catch(e){ try{ await api('/rest/v1/documents?id=eq.'+d.id,{method:'DELETE'}); }catch(_){} throw e; } return d; };
+  DB.fileOpen=async(v)=>{ const w=window.open('','_blank'); try{ const r=await api('/storage/v1/object/sign/site-docs/'+v.file_path,{method:'POST',body:JSON.stringify({expiresIn:120})}); const u=URL_+'/storage/v1'+r.signedURL; if(w) w.location.href=u; else location.href=u; }catch(e){ if(w) w.close(); throw e; } };
+  DB.docDelete=async(d,vers)=>{ await api('/rest/v1/documents?id=eq.'+d.id,{method:'DELETE'}); for(const v of vers) await rmf(v.file_path); };
   DB.setPassword=async(id,pw)=>api('/rest/v1/rpc/admin_set_password',{method:'POST',body:JSON.stringify({p_user:id,p_password:pw})});
 }
 
@@ -208,7 +222,7 @@ const pct=(a,b)=>b?Math.round(a*100/b):null;
 
 /* ---------------- views ---------------- */
 function layout(inner){
-  const links=[['#/dash','dash'],['#/audits','audits'],['#/reports','reports'],['#/plan','plan'],['#/cars','cars'],['#/nc','nc'],/* CEO report hidden for now: ['#/ceo','report'] */]; if(role()==='owner') links.push(['#/admin','admin']);
+  const links=[['#/dash','dash'],['#/audits','audits'],['#/reports','reports'],['#/plan','plan'],['#/cars','cars'],['#/nc','nc'],['#/docs','docs'],/* CEO report hidden for now: ['#/ceo','report'] */]; if(role()==='owner') links.push(['#/admin','admin']);
   const cur=S.route.split('/')[1]||'dash';
   const demo = CFG.mode==='demo' ? `<div class="demo-bar">${t('demo')} <select id="demoRole">${DB.demoProfiles().map(p=>`<option value="${p.id}" ${p.id===S.user.id?'selected':''}>${esc(p.full_name)} (${esc(p.role)})</option>`).join('')}</select></div>`:'';
   return demo+`<div class="top"><div class="top-in"><div class="brand"><img class="raya" src="${RAYA}" alt="Raya Smart Buildings">${t('app')}</div>
@@ -385,6 +399,59 @@ function carView(id){
 function collectCar(){
   const p={}; document.querySelectorAll('[data-c]').forEach(el=>{ if(el.type==='radio'){ if(el.checked) p.review_decision=+el.value; return; } if(el.disabled) return; let v=el.value; if(el.type==='date'&&!v) v=null; p[el.dataset.c]=v; });
   return p;
+}
+const DOC_TYPES={policy:'Policy',procedure:'Procedure',form:'Form',record:'Record',certificate:'Certificate',other:'Other'};
+const DOC_STAT={draft:'Draft',review:'Under review',approved:'Approved',obsolete:'Obsolete'};
+const gb=(txt,col)=>`<span class="badge" style="background:#e5e9ec;color:#5b6a71">${txt}</span>`;
+const docBadge=st=>st==='approved'?`<span class="badge b-ok">Approved</span>`:st==='review'?`<span class="badge b-open">Under review</span>`:st==='obsolete'?`<span class="badge b-major">Obsolete</span>`:gb('Draft');
+const dayDiff=iso=>Math.round((new Date(iso+'T00:00:00')-new Date(today()+'T00:00:00'))/864e5);
+function docFlag(d){ if(d.status==='obsolete') return {k:'none',h:gb('—')};
+  const isC=d.doc_type==='certificate'&&d.expiry_date; const r=d.review_date?dayDiff(d.review_date):null, e=isC?dayDiff(d.expiry_date):null;
+  if(e!=null&&e<0) return {k:'over',h:'<span class="badge b-major">Expired</span>'};
+  if(r!=null&&r<0) return {k:'over',h:'<span class="badge b-major">Overdue</span>'};
+  const m=Math.min(r==null?1e9:r,e==null?1e9:e);
+  if(m<=60) return {k:'soon',h:`<span class="badge b-ofi">${e!=null&&e<=60&&(r==null||e<=r)?'Expires':'Review'} in ${m} days</span>`};
+  if(r==null&&e==null) return {k:'none',h:gb('No date')};
+  return {k:'ok',h:'<span class="badge b-ok">OK</span>'}; }
+const fmtSize=n=>!n?'':n<1048576?Math.max(1,Math.round(n/1024))+' KB':(n/1048576).toFixed(1)+' MB';
+const docSites=()=>scopedSites().filter(x=>!/^galleria40$/i.test(x.name.trim()));
+const curVer=id=>((S.docs&&S.docs.vers)||[]).find(v=>v.document_id===id);
+const DOC_Q={};
+function docsSid(){ const sites=docSites(); let sid=+(S.filters.site||0); if(!sites.find(x=>x.id===sid)) sid=sites[0]&&sites[0].id; return sid; }
+function docFormNew(sid){ return `<div class="card"><h2>New document</h2><div class="row" style="align-items:flex-end;flex-wrap:wrap"><label class="f">Code<input id="dCode" dir="ltr" placeholder="e.g. EGN-POL-QHSE-001" autocomplete="off"></label><label class="f" style="min-width:240px">Title<input id="dTitle" autocomplete="off"></label><label class="f">Type<select id="dType">${Object.entries(DOC_TYPES).map(([k,v])=>`<option value="${k}">${v}</option>`).join('')}</select></label><label class="f">Owner<input id="dOwner" autocomplete="off"></label><label class="f">Next review date<input id="dReview" type="date"></label><label class="f">Expiry date (certificates)<input id="dExp" type="date"></label><label class="f">Certificate no.<input id="dCert" dir="ltr" autocomplete="off"></label></div><h2 style="margin-top:14px">First version</h2><div class="row" style="align-items:flex-end;flex-wrap:wrap"><label class="f" style="min-width:90px;max-width:110px">Version<input id="vNo" value="1.0" dir="ltr"></label><label class="f">Effective date<input id="vEff" type="date" value="${today()}"></label><label class="f" style="min-width:200px">Change note<input id="vNote" value="First issue" autocomplete="off"></label><label class="f">File (max 20 MB)<input id="vFile" type="file"></label></div><div class="row" style="margin-top:12px"><button class="btn" data-a="docsave" data-sid="${sid}" ${S.busy?'disabled':''}>Create document</button><button class="btn sec" data-a="docform" data-v="">Cancel</button></div><p class="s" style="color:var(--mut)">The document starts as Draft. Only owner and auditor can see Draft and Under review documents.</p></div>`; }
+function docsView(){
+  const sites=docSites(); if(!sites.length) return layout(`<h1>${t('docs')}</h1><div class="card"><div class="empty">${t('none')}</div></div>`);
+  const sid=docsSid(); const q=S.dq||(S.dq={type:'',status:'',q:''});
+  const all=S.docs.docs.filter(d=>d.site_id===sid); const fl=all.map(d=>docFlag(d).k);
+  const cnt=k=>all.filter(d=>d.status===k).length, due=fl.filter(k=>k==='soon').length, ov=fl.filter(k=>k==='over').length;
+  const rows=all.filter(d=>(!q.type||d.doc_type===q.type)&&(!q.status||d.status===q.status)&&(!q.q||(d.code+' '+d.title).toLowerCase().includes(q.q.toLowerCase())));
+  const kp=(n,l)=>`<div class="kpi"><div class="n">${n}</div><div class="l">${l}</div></div>`;
+  const tbl=rows.length?`<div class="scroll"><table class="t"><thead><tr><th>Code</th><th>Title</th><th>Type</th><th>Version</th><th>Effective</th><th>Owner</th><th>Status</th><th>Review</th></tr></thead><tbody>${rows.map(d=>{const v=curVer(d.id); return `<tr class="click" data-go="#/docs/${d.id}"><td dir="ltr"><b>${esc(d.code)}</b></td><td>${esc(d.title)}</td><td>${DOC_TYPES[d.doc_type]||d.doc_type}</td><td>${v?esc(v.version):''}</td><td>${v?fmt(v.effective_date):''}</td><td>${esc(d.owner_name||'')}</td><td>${docBadge(d.status)}</td><td>${docFlag(d).h}${d.review_date&&d.status!=='obsolete'?`<div class="s" style="color:var(--mut)">${fmt(d.review_date)}</div>`:''}</td></tr>`;}).join('')}</tbody></table></div>`:`<div class="empty">${all.length?'No document matches the filter.':'No documents for this site yet.'}</div>`;
+  return layout(`<div class="spread"><h1>${t('docs')}</h1><div class="row"><a class="btn sec" href="#/doc/master/${sid}">Master list PDF</a>${canAudit()?`<button class="btn" data-a="docform" data-v="new">New document</button>`:''}</div></div>
+  <div class="card"><div class="row" style="align-items:flex-end;flex-wrap:wrap"><label class="f">${t('site')}<select data-f="site">${sites.map(x=>`<option value="${x.id}" ${sid===x.id?'selected':''}>${esc(x.name)}</option>`).join('')}</select></label><label class="f">Type<select data-dq="type"><option value="">All</option>${Object.entries(DOC_TYPES).map(([k,v])=>`<option value="${k}" ${q.type===k?'selected':''}>${v}</option>`).join('')}</select></label><label class="f">Status<select data-dq="status"><option value="">All</option>${Object.entries(DOC_STAT).map(([k,v])=>`<option value="${k}" ${q.status===k?'selected':''}>${v}</option>`).join('')}</select></label><label class="f">Search<input data-dq="q" value="${esc(q.q)}" placeholder="code or title"></label></div></div>
+  <div class="grid kpis" style="margin-bottom:14px">${kp(cnt('approved'),'Approved')}${kp(cnt('review'),'Under review')}${kp(cnt('draft'),'Draft')}${kp(cnt('obsolete'),'Obsolete')}${kp(due,'Review due soon')}${kp(ov,'Overdue / expired')}</div>
+  ${S.docForm==='new'&&canAudit()?docFormNew(sid):''}<div class="card">${tbl}</div><div class="err">${esc(S.err)}</div>`);
+}
+function docDetail(id){
+  const d=S.docs.docs.find(x=>x.id===id); if(!d) return layout(`<div class="card"><a class="btn sec" href="#/docs">${t('back')}</a><div class="empty">${t('none')}</div></div>`);
+  const vs=S.docs.vers.filter(v=>v.document_id===id), cv=vs[0], f=docFlag(d), ed=canAudit();
+  const info=(l,v)=>`<div style="min-width:170px"><div class="s" style="color:var(--mut)">${l}</div><div>${v||'—'}</div></div>`;
+  const stb=[]; if(ed){ if(d.status==='draft') stb.push(['review','Send to review','btn']); if(d.status==='review'){ stb.push(['approved','Approve','btn']); stb.push(['draft','Return to draft','btn sec']); } if(d.status==='approved'){ stb.push(['obsolete','Mark obsolete','btn sec']); stb.push(['draft','Return to draft','btn sec']); } if(d.status==='obsolete') stb.push(['draft','Reopen as draft','btn sec']); }
+  const editF=S.docForm==='edit'&&ed?`<div class="card"><h2>Edit details</h2><div class="row" style="align-items:flex-end;flex-wrap:wrap"><label class="f">Code<input id="eCode" dir="ltr" value="${esc(d.code)}"></label><label class="f" style="min-width:240px">Title<input id="eTitle" value="${esc(d.title)}"></label><label class="f">Type<select id="eType">${Object.entries(DOC_TYPES).map(([k,v])=>`<option value="${k}" ${d.doc_type===k?'selected':''}>${v}</option>`).join('')}</select></label><label class="f">Owner<input id="eOwner" value="${esc(d.owner_name||'')}"></label><label class="f">Next review date<input id="eReview" type="date" value="${d.review_date||''}"></label><label class="f">Expiry date<input id="eExp" type="date" value="${d.expiry_date||''}"></label><label class="f">Certificate no.<input id="eCert" dir="ltr" value="${esc(d.cert_no||'')}"></label><label class="f" style="min-width:240px">Note<input id="eNote" value="${esc(d.note||'')}"></label></div><div class="row" style="margin-top:12px"><button class="btn" data-a="docupd" data-id="${d.id}">Save</button><button class="btn sec" data-a="docform" data-v="">Cancel</button></div></div>`:'';
+  const verF=ed?`<div class="card"><h2>Upload a new version</h2><div class="row" style="align-items:flex-end;flex-wrap:wrap"><label class="f" style="min-width:90px;max-width:110px">Version<input id="vNo" dir="ltr" placeholder="e.g. 2.0"></label><label class="f">Effective date<input id="vEff" type="date" value="${today()}"></label><label class="f" style="min-width:220px">What changed<input id="vNote" autocomplete="off"></label><label class="f">File (max 20 MB)<input id="vFile" type="file"></label><button class="btn" data-a="verupl" data-id="${d.id}" ${S.busy?'disabled':''}>Upload</button></div><p class="s" style="color:var(--mut)">The new version becomes current. Old versions stay in the history below.${d.status==='approved'?' This document is Approved, so it returns to Under review until it is approved again.':''}</p></div>`:'';
+  const hist=vs.length?`<div class="scroll"><table class="t"><thead><tr><th>Version</th><th>Effective</th><th>What changed</th><th>File</th><th>Uploaded</th><th></th></tr></thead><tbody>${vs.map((v,i)=>`<tr><td><b>${esc(v.version)}</b> ${i===0?'<span class="badge b-ok">Current</span>':''}</td><td>${fmt(v.effective_date)}</td><td>${esc(v.change_note||'')}</td><td class="s">${esc(v.file_name||'')}<div style="color:var(--mut)">${fmtSize(v.file_size)}</div></td><td class="s">${esc(v.uploaded_by||'')}<div style="color:var(--mut)">${fmtDT(v.uploaded_at)}</div></td><td><button class="btn sm" data-a="fileopen" data-vid="${v.id}">Open</button></td></tr>`).join('')}</tbody></table></div>`:`<div class="empty">No versions.</div>`;
+  return layout(`<div class="spread"><div><a class="btn sec" href="#/docs">${t('back')}</a></div><div class="row">${ed?`<button class="btn sec" data-a="docform" data-v="edit">Edit details</button>`:''}${role()==='owner'?`<button class="btn sec" data-a="docdel" data-id="${d.id}">Delete document</button>`:''}</div></div>
+  <div class="card"><div class="spread"><h1 style="margin:0"><span dir="ltr">${esc(d.code)}</span> · ${esc(d.title)}</h1>${docBadge(d.status)}</div>
+  <div class="row" style="gap:24px;flex-wrap:wrap;margin-top:14px">${info('Type',DOC_TYPES[d.doc_type])}${info('Owner',esc(d.owner_name||''))}${info('Current version',cv?esc(cv.version):'')}${info('Effective date',cv?fmt(cv.effective_date):'')}${info('Approved by',d.approved_by?esc(d.approved_by)+' on '+fmt(d.approved_date):'')}${info('Next review',d.review_date?fmt(d.review_date)+' '+f.h:'')}${d.doc_type==='certificate'?info('Expiry',d.expiry_date?fmt(d.expiry_date):'')+info('Certificate no.',esc(d.cert_no||'')):''}${d.note?info('Note',esc(d.note)):''}</div>
+  ${stb.length?`<div class="row" style="margin-top:14px">${stb.map(b=>`<button class="${b[2]}" data-a="docstat" data-id="${d.id}" data-v="${b[0]}">${b[1]}</button>`).join('')}</div>`:''}</div>
+  ${editF}${verF}<div class="card"><h2>Revision history</h2>${hist}</div><div class="err">${esc(S.err)}</div>`);
+}
+function docMaster(sid){
+  const s=byId('sites',sid); if(!s) return layout(`<div class="empty">${t('none')}</div>`);
+  const ds=(S.docs?S.docs.docs:[]).filter(d=>d.site_id===sid&&d.status==='approved').sort((a,b)=>a.code.localeCompare(b.code));
+  const pages=[]; for(let i=0;i<Math.max(ds.length,1);i+=18) pages.push(ds.slice(i,i+18));
+  const html=pages.map((pg,pi)=>`<div class="paper port">${hdrDoc('Master List of Documents - ('+siteShort(s)+')',s)}<table><thead><tr><th style="width:20%">Code</th><th>Title</th><th style="width:12%">Type</th><th style="width:8%">Version</th><th style="width:14%">Effective date</th><th style="width:14%">Next review</th></tr></thead><tbody>${pg.map(d=>{const v=curVer(d.id); return `<tr style="height:30px"><td class="v">${esc(d.code)}</td><td class="v">${esc(d.title)}</td><td class="v">${DOC_TYPES[d.doc_type]||''}</td><td class="v" style="text-align:center">${v?esc(v.version):''}</td><td class="v">${v?fmt(v.effective_date):''}</td><td class="v">${fmt(d.review_date)}</td></tr>`;}).join('')}</tbody></table><div class="ftr pf"><span>Approved documents only</span><span>Printed: ${fmt(today())}</span><span style="text-align:right">Page ${pi+1} of ${pages.length}</span></div></div>`).join('');
+  return layout(docToolbar('#/docs')+`<div class="paper-wrap">${html}</div>`);
 }
 function ncView(){
   const sites=scopedSites(); let sid=+(S.filters.site||(sites[0]&&sites[0].id)||0);
@@ -747,9 +814,10 @@ function view(){
     case 'plan': return planView();
     case 'cars': return carsView();
     case 'car': return carView(b);
+    case 'docs': if(S.docs==null){ DB.docsLoad().then(r=>{S.docs=r;render();}).catch(e=>{S.docs={docs:[],vers:[]};S.err=e.message;render();}); return layout(`<h1>${t('docs')}</h1><div class="empty">…</div>`); } return b?docDetail(+b):docsView();
     case 'nc': return ncView();
     case 'ceo': return ceoView();
-    case 'doc': return b==='car'?docCar(c):b==='audit'?docAudit(c):docNc(+c);
+    case 'doc': if(b==='master'){ if(S.docs==null){ DB.docsLoad().then(r=>{S.docs=r;render();}).catch(e=>{S.docs={docs:[],vers:[]};render();}); return layout(`<div class="empty">…</div>`); } return docMaster(+c); } return b==='car'?docCar(c):b==='audit'?docAudit(c):docNc(+c);
     case 'admin': return role()==='owner'?adminView():dashView();
     default: return dashView();
   }
@@ -783,7 +851,7 @@ document.addEventListener('click',async e=>{
   const go=e.target.closest('[data-go]'); if(go&&!e.target.closest('[data-stop]')){ location.hash=go.dataset.go; return; }
   const el=e.target.closest('[data-a]'); if(!el) return; const a=el.dataset.a;
   if(a==='lang'){ S.lang=S.lang==='ar'?'en':'ar'; localStorage.setItem('audit_lang',S.lang); render(); }
-  else if(a==='logout'){ await DB.signOut(); S.user=null; S.profile=null; S.data=null; render(); }
+  else if(a==='logout'){ await DB.signOut(); S.docs=null; S.user=null; S.profile=null; S.data=null; render(); }
   else if(a==='authmode'){ S.authMode=S.authMode==='in'?'up':'in'; S.err=''; render(); }
   else if(a==='print'){ window.print(); }
   else if(a==='printdoc'){ const id=+el.dataset.id; try{ const p=collectCar(); if(p&&Object.keys(p).length) await DB.update('cars',id,p); await reload(); }catch(er){ S.err=er.message; render(); return; }
@@ -819,6 +887,30 @@ document.addEventListener('click',async e=>{
   }
   else if(a==='savesite'){ const id=+el.dataset.id, p={}; document.querySelectorAll('[data-sid="'+id+'"]').forEach(i=>{p[i.dataset.sk]=i.value.trim()||null;}); if(!p.name){S.err='Site name is required';render();return;} if(p.plan_start){p.plan_start=p.plan_start.toUpperCase(); if(!/^\d{4}-Q[1-4]$/.test(p.plan_start)){S.err='Plan start must look like 2027-Q1';render();return;}} if(S.logoDraft&&S.logoDraft[id]) p.logo=S.logoDraft[id]; try{ await DB.update('sites',id,p); if(S.logoDraft) delete S.logoDraft[id]; await reload(); S.err=''; toast(t('saved')); render(); }catch(er){S.err=er.message;render();} }
   else if(a==='savedep'){ const id=+el.dataset.id, p={}, ids=[]; document.querySelectorAll('[data-did="'+id+'"]').forEach(i=>{ if(i.dataset.dk==='site'){ if(i.checked) ids.push(+i.value); } else p[i.dataset.dk]=i.value.trim(); }); p.code=(p.code||'').toUpperCase(); p.template=p.template||null; p.site_ids=(ids.length&&ids.length<D().sites.length)?ids:null; if(!p.name||!p.code){S.err='Name and code are required';render();return;} try{ await DB.update('departments',id,p); await reload(); S.err=''; toast(t('saved')); render(); }catch(er){S.err=er.message;render();} }
+  else if(a==='docform'){ S.docForm=el.dataset.v||null; S.err=''; render(); }
+  else if(a==='fileopen'){ const v=S.docs.vers.find(x=>x.id===+el.dataset.vid); if(v){ try{ await DB.fileOpen(v); }catch(er){ S.err=er.message; render(); } } }
+  else if(a==='docstat'){ const d=S.docs.docs.find(x=>x.id===+el.dataset.id), nv=el.dataset.v; if(!d) return;
+    if(nv==='approved'&&!S.docs.vers.some(v=>v.document_id===d.id)){ S.err='Upload a version before approving'; render(); return; }
+    const p={status:nv}; if(nv==='approved'){ p.approved_by=(S.profile&&S.profile.full_name)||''; p.approved_date=today(); } else if(nv==='draft'||nv==='review'){ p.approved_by=null; p.approved_date=null; }
+    try{ await DB.update('documents',d.id,p); Object.assign(d,p); S.err=''; toast('Saved'); }catch(er){ S.err=er.message; } render(); }
+  else if(a==='docupd'){ const d=S.docs.docs.find(x=>x.id===+el.dataset.id); const g=i=>document.getElementById(i).value.trim(); if(!d) return;
+    const p={code:g('eCode'),title:g('eTitle'),doc_type:g('eType'),owner_name:g('eOwner')||null,review_date:g('eReview')||null,expiry_date:g('eExp')||null,cert_no:g('eCert')||null,note:g('eNote')||null};
+    if(!p.code||!p.title){ S.err='Code and title are required'; render(); return; }
+    if(S.docs.docs.some(x=>x.id!==d.id&&x.site_id===d.site_id&&x.code.toLowerCase()===p.code.toLowerCase())){ S.err='This code already exists for this site'; render(); return; }
+    try{ await DB.update('documents',d.id,p); Object.assign(d,p); S.docForm=null; S.err=''; toast('Saved'); }catch(er){ S.err=/duplicate|unique/i.test(er.message)?'This code already exists for this site':er.message; } render(); }
+  else if(a==='docsave'){ const g=i=>document.getElementById(i).value.trim(); const f=document.getElementById('vFile').files[0]; const sid=+el.dataset.sid;
+    if(!g('dCode')){ S.err='Enter the document code'; render(); return; } if(!g('dTitle')){ S.err='Enter a title'; render(); return; } if(!g('vNo')){ S.err='Enter the version'; render(); return; } if(!f){ S.err='Choose the file'; render(); return; } if(f.size>20971520){ S.err='The file is larger than 20 MB'; render(); return; }
+    if(S.docs.docs.some(x=>x.site_id===sid&&x.code.toLowerCase()===g('dCode').toLowerCase())){ S.err='This code already exists for this site'; render(); return; }
+    const by=(S.profile&&S.profile.full_name)||''; const m={site_id:sid,code:g('dCode'),title:g('dTitle'),doc_type:g('dType'),owner_name:g('dOwner')||null,review_date:g('dReview')||null,expiry_date:g('dExp')||null,cert_no:g('dCert')||null,created_by:by};
+    const vm={version:g('vNo'),effective_date:g('vEff')||null,change_note:g('vNote')||null,uploaded_by:by};
+    S.busy=true; render(); try{ const d=await DB.docCreate(m,vm,f); S.docs=await DB.docsLoad(); S.docForm=null; S.err=''; S.busy=false; toast('Created'); location.hash='#/docs/'+d.id; render(); return; }catch(er){ S.err=er.message; } S.busy=false; render(); }
+  else if(a==='verupl'){ const d=S.docs.docs.find(x=>x.id===+el.dataset.id); const g=i=>document.getElementById(i).value.trim(); const f=document.getElementById('vFile').files[0]; if(!d) return;
+    if(!g('vNo')){ S.err='Enter the version'; render(); return; } if(!f){ S.err='Choose the file'; render(); return; } if(f.size>20971520){ S.err='The file is larger than 20 MB'; render(); return; }
+    if(S.docs.vers.some(v=>v.document_id===d.id&&v.version.toLowerCase()===g('vNo').toLowerCase())){ S.err='This version number already exists'; render(); return; }
+    const vm={version:g('vNo'),effective_date:g('vEff')||null,change_note:g('vNote')||null,uploaded_by:(S.profile&&S.profile.full_name)||''};
+    S.busy=true; render();
+    try{ await DB.verAdd(d,vm,f); if(d.status==='approved'){ const p={status:'review',approved_by:null,approved_date:null}; await DB.update('documents',d.id,p); Object.assign(d,p); } S.docs=await DB.docsLoad(); S.err=''; toast('Version uploaded'); }catch(er){ S.err=er.message; } S.busy=false; render(); }
+  else if(a==='docdel'){ const d=S.docs.docs.find(x=>x.id===+el.dataset.id); if(d&&confirm('Delete "'+d.code+'" and all its versions? This cannot be undone.')){ try{ await DB.docDelete(d,S.docs.vers.filter(v=>v.document_id===d.id)); S.docs=await DB.docsLoad(); S.err=''; location.hash='#/docs'; render(); }catch(er){ S.err=er.message; render(); } } }
   else if(a==='cstat'){ S.filters.cstatus=el.dataset.v; render(); }
   else if(a==='genpw'){ const cs='abcdefghjkmnpqrstuvwxyzABCDEFGHJKMNPQRSTUVWXYZ23456789'; const b=new Uint32Array(12); crypto.getRandomValues(b); document.getElementById('nuPw').value=[...b].map(x=>cs[x%cs.length]).join(''); }
   else if(a==='dismissnew'){ S.newUser=null; render(); }
@@ -853,6 +945,7 @@ document.addEventListener('change',e=>{
   if(el.dataset.plan){ const [sid,did,y,q]=el.dataset.plan.split('|').map(Number); const v=el.value; (async()=>{ try{ const rec=(D().audit_plan||[]).find(r=>r.site_id===sid&&r.department_id===did&&r.year===y&&r.quarter===q); if(v&&(v<qStart(y,q)||v>qEnd(y,q))){ S.err='The date must be inside Q'+q+' '+y; render(); return; } if(rec&&!v) await DB.remove('audit_plan',rec.id); else if(rec) await DB.update('audit_plan',rec.id,{planned_date:v}); else if(v) await DB.insert('audit_plan',{site_id:sid,department_id:did,year:y,quarter:q,planned_date:v}); await reload(); S.err=''; toast(t('saved')); render(); }catch(er){S.err=er.message;render();} })(); return; }
   if(el.dataset.photo!=null&&el.files&&el.files.length){ const i=+el.dataset.photo; (async()=>{ const arr=[]; for(const f of el.files){ try{ arr.push(await readPhoto(f)); }catch(_){} } const r=S.draft&&S.draft.rows[i]; if(r){ r.photos=(r.photos||[]).concat(arr); render(); } })(); return; }
   if(el.dataset.logo&&el.files&&el.files[0]){ const id=el.dataset.logo, fr=new FileReader(); fr.onload=()=>{ const im=new Image(); im.onload=()=>{ const h=Math.min(120,im.height), w=Math.round(im.width*h/im.height), c=document.createElement('canvas'); c.width=w; c.height=h; const x=c.getContext('2d'); x.fillStyle='#fff'; x.fillRect(0,0,w,h); x.drawImage(im,0,0,w,h); const u=c.toDataURL('image/png'); (S.logoDraft=S.logoDraft||{})[id]=u; const pv=document.getElementById('lp'+id); if(pv) pv.src=u; }; im.src=fr.result; }; fr.readAsDataURL(el.files[0]); return; }
+  if(el.dataset.dq){ (S.dq||(S.dq={type:'',status:'',q:''}))[el.dataset.dq]=el.value; render(); return; }
   if(el.dataset.f){ S.filters[el.dataset.f]=el.value; render(); return; }
   if(el.dataset.d&&S.draft&&el.tagName==='SELECT'){ const k=el.dataset.d; S.draft[k]=el.value===''?'':+el.value; if(k==='site_id'&&S.draft.department_id&&!depAt(byId('departments',S.draft.department_id),S.draft.site_id)) S.draft.department_id=''; if(k==='department_id'){ const dep=byId('departments',S.draft.department_id); S.draft.rows.forEach(r=>{ if(!r.id&&dep&&!r.responsible) r.responsible=dep.name; }); if(!S.draft.id){ const tr=dep&&dep.template?tplRows(dep):[]; if(tr.length) S.draft.rows=tr; else if(S.draft.rows.some(r=>r.tpl)) S.draft.rows=[newRow(dep,S.draft.audit_date)]; } } if(!S.draft.id&&!S.draft.department_id&&S.draft.rows.some(r=>r.tpl)) S.draft.rows=[newRow(null,S.draft.audit_date)]; render(); return; }
   if(el.dataset.r!=null&&S.draft&&el.tagName==='SELECT'){ S.draft.rows[+el.dataset.r][el.dataset.k]=el.value; render(); }
