@@ -16,7 +16,7 @@ function page(m,n,kicker,title,lede,inner,cls){
     +(lede?'<p class="lede">'+esc(lede)+'</p>':'')
     +inner
     +'<div class="rf"><span>Monthly Audit Report &nbsp;·&nbsp; '+esc(m.period.label)
-    +' &nbsp;·&nbsp; Prepared by Youssef Emad, QHSE</span><span>'+n+'</span></div></div>';
+    +' &nbsp;·&nbsp; Prepared by Youssef Emad, QHSE</span><span class="pnum">'+n+'</span></div></div>';
 }
 
 function bar(p,opts){
@@ -259,13 +259,166 @@ function read(m){
     'In plain sentences, for a reader who will not open the tables.',inner);
 }
 
+
+/* ---------- analysis pages: the dashboard's own analyses ---------- */
+function anPanel(title,sub,fig,body,line,empty){
+  return '<div class="an-panel'+(empty?' an-empty':'')+'">'
+    +'<div class="an-head"><div><h3>'+esc(title)+'</h3><span class="an-sub">'+esc(sub)+'</span></div>'
+    +(fig?'<span class="an-fig">'+esc(fig)+'</span>':'')+'</div>'
+    +body+'<p class="an-line">'+esc(line)+'</p></div>';
+}
+function trendSvg(m,w,h){
+  const a=m.analytics.trend, pts=a.points;
+  const sel=(()=>{ const t=String(m.period.key||''); const y=+t.slice(0,4), mo=+t.slice(5,7); return (y&&mo)?y*12+(mo-1):null; })();
+  w=w||500; h=h||264;
+  const pad={l:30,r:12,t:14,b:38};
+  const X=i=>pad.l+(i*(w-pad.l-pad.r))/(pts.length-1);
+  const Y=v=>pad.t+(h-pad.t-pad.b)-(v/100)*(h-pad.t-pad.b);
+  const grid=[0,25,50,75,100].map(v=>'<line class="gl" x1="'+pad.l+'" x2="'+(w-pad.r)+'" y1="'+Y(v).toFixed(1)+'" y2="'+Y(v).toFixed(1)+'"/>'
+    +'<text class="ax" x="'+(pad.l-5)+'" y="'+(Y(v)+3).toFixed(1)+'" text-anchor="end">'+v+'%</text>').join('');
+  const tgt='<line class="tgt" x1="'+pad.l+'" x2="'+(w-pad.r)+'" y1="'+Y(a.target).toFixed(1)+'" y2="'+Y(a.target).toFixed(1)+'"/>'
+    +'<text class="ax" x="'+(w-pad.r)+'" y="'+(Y(a.target)-5).toFixed(1)+'" text-anchor="end" fill="#d64545">target '+a.target+'%</text>';
+  const avg=a.avg!=null?'<line class="avgl" x1="'+pad.l+'" x2="'+(w-pad.r)+'" y1="'+Y(a.avg).toFixed(1)+'" y2="'+Y(a.avg).toFixed(1)+'"/>'
+    +'<text class="ax" x="'+(w-pad.r)+'" y="'+(Y(a.avg)+11).toFixed(1)+'" text-anchor="end">avg '+a.avg+'%</text>':'';
+  let segs=[],run=[];
+  pts.forEach((p,i)=>{ if(p.value==null){ if(run.length>1) segs.push(run); run=[]; } else run.push([X(i),Y(p.value)]); });
+  if(run.length>1) segs.push(run);
+  const paths=segs.map(r=>'<path class="ser" d="'+r.map((c,i)=>(i?'L':'M')+c[0].toFixed(1)+','+c[1].toFixed(1)).join(' ')+'"/>').join('');
+  const dots=pts.map((p,i)=>p.value==null?''
+    :'<circle class="dot" cx="'+X(i).toFixed(1)+'" cy="'+Y(p.value).toFixed(1)+'" r="3.2"/>'
+     +'<text class="vl" x="'+X(i).toFixed(1)+'" y="'+(Y(p.value)-7).toFixed(1)+'" text-anchor="middle">'+p.value+'</text>').join('');
+  const none=pts.map((p,i)=>p.value==null
+    ?'<line x1="'+X(i).toFixed(1)+'" x2="'+X(i).toFixed(1)+'" y1="'+(pad.t)+'" y2="'+(h-pad.b)+'" stroke="#eef2f4" stroke-width="1"/>':'').join('');
+  const labels=pts.map((p,i)=>{ const an=i===0?'start':(i===pts.length-1?'end':'middle');
+    const x=X(i)+(i===0?2:(i===pts.length-1?-2:0));
+    return '<text class="ax" x="'+x.toFixed(1)+'" y="'+(h-19)+'" text-anchor="'+an+'" fill="'+(p.value==null?'#9aacb2':'#14262d')+'" font-weight="'+(sel&&p.key===sel?'700':'400')+'">'+esc(p.label)+'</text>'; }).join('');
+  /* the month this page is about is marked, and if it holds no audit it says so under its own label */
+  const selI=sel?pts.findIndex(p=>p.key===sel):-1;
+  const step=(w-pad.l-pad.r)/(pts.length-1);
+  const band=selI>=0?'<rect x="'+(X(selI)-step/2).toFixed(1)+'" y="'+pad.t+'" width="'+step.toFixed(1)+'" height="'+(h-pad.t-pad.b)+'" fill="#eef4f6"/>':'';
+  const selTag=selI>=0&&pts[selI].value==null
+    ?'<text class="ax" x="'+X(selI).toFixed(1)+'" y="'+(h-5)+'" text-anchor="middle" fill="#8a5a00">no audit</text>':'';
+  return '<svg class="an-svg" viewBox="0 0 '+w+' '+h+'" width="100%" style="height:auto" aria-hidden="true">'
+    +band+grid+none+tgt+avg+paths+dots+labels+selTag+'</svg>';
+}
+function splitPanel(m){
+  const s=m.analytics.split;
+  if(s.empty) return anPanel('How the audited points fell','conforming, minor and major','', '', s.line, true);
+  const tot=s.total||1;
+  const seg=(n,cls,label,colour)=>n?'<div class="'+cls+'" style="width:'+(n/tot*100).toFixed(2)+'%;background:'+colour+'">'+(n/tot>0.08?n:'')+'</div>':'';
+  const body='<div class="an-split">'
+    +seg(s.conforming,'lite','Conforming','#1f9d62')
+    +seg(s.minor,'','Minor','#e8a317')
+    +seg(s.major,'','Major','#d64545')
+    +seg(s.unclassified,'lite','Unclassified','#8fa3ab')+'</div>'
+    +'<div class="an-legend"><span><i style="background:#1f9d62"></i>Conforming <b>'+s.conforming+'</b></span>'
+    +'<span><i style="background:#e8a317"></i>Minor <b>'+s.minor+'</b></span>'
+    +'<span><i style="background:#d64545"></i>Major <b>'+s.major+'</b></span>'
+    +(s.unclassified?'<span><i style="background:#8fa3ab"></i>Unclassified <b>'+s.unclassified+'</b></span>':'')
+    +'<span>'+s.total+' points · conformity <b>'+s.conf+'%</b></span></div>';
+  return anPanel('How the audited points fell','every point checked this month, by result',s.total+' points',body,s.line);
+}
+function matrixPanel(m){
+  const mx=m.analytics.matrix, col=m.analytics.colour;
+  if(mx.empty) return anPanel('Process by site','conformity % for each audited process at each site','', '', mx.line, true);
+  const head='<tr><th class="rowh">Site</th>'+mx.cols.map(c=>'<th>'+esc(c.label)+'</th>').join('')+'</tr>';
+  const body=mx.rows.map(r=>'<tr><td class="rowl">'+esc(r.label)+'</td>'
+    +r.cells.map(c=>{
+      if(c.off) return '<td class="off"></td>';
+      if(c.value==null) return '<td class="na">–</td>';
+      return '<td class="'+(c.value>=55&&c.value<85?'dk':'')+'" style="background:'+col(c.value)+'">'+c.value+'</td>';
+    }).join('')+'</tr>').join('');
+  const legend='<div class="an-legend"><span>Conformity</span>'
+    +'<span><i style="background:#d64545"></i>under 55</span><span><i style="background:#e08a3c"></i>55-64</span>'
+    +'<span><i style="background:#e8b83b"></i>65-74</span><span><i style="background:#5cb87f"></i>75-84</span>'
+    +'<span><i style="background:#1f9d62"></i>85+</span><span>– no audit this month</span>'
+    +'<span>blank: not a process of that site</span></div>';
+  return anPanel('Process by site','conformity % for each process at each audited site',m.period.label,
+    '<table class="an-mx">'+head+body+'</table>'+legend,mx.line);
+}
+function movementPanel(m){
+  const mv=m.analytics.movement;
+  if(mv.empty) return anPanel('Movement since the previous period','points gained or lost per process','', '', mv.line, true);
+  const rows=mv.rows.map(r=>{
+    const w=Math.abs(r.delta)/mv.max*50;
+    return '<div class="an-row"><span class="nm">'+esc(r.name)+'</span>'
+      +'<span class="bar"><span class="zero"></span><i class="'+(r.delta>0?'pos':'neg')+'" style="width:'+w.toFixed(1)+'%"></i></span>'
+      +'<span class="v '+(r.delta>0?'up':'down')+'">'+(r.delta>0?'+':'')+r.delta+'</span></div>';
+  }).join('');
+  return anPanel('Movement since '+(mv.against||'the previous period'),'conformity points gained or lost, same process both periods',
+    (mv.gains+mv.falls)+' moved','<div class="an-rows">'+rows+'</div>'
+    +(mv.hidden?'<div class="an-more">'+mv.hidden+' more not shown</div>':''),mv.line);
+}
+function repeatsPanel(m){
+  const rp=m.analytics.repeats;
+  if(rp.empty) return anPanel('Repeat findings','the same point failing in more than one month','', '', rp.line, true);
+  const rows=rp.rows.map(r=>'<div class="an-row"><span class="nm">'+esc(r.text)+'</span>'
+    +'<span class="an-months">'+[0,1,2,3,4,5].map(i=>'<i class="'+(i<r.months?'on':'')+'"></i>').join('')+'</span>'
+    +'<span class="cnt">'+r.months+'m</span></div>').join('');
+  return anPanel('Repeat findings','the same audit point failing in more than one month',rp.rows.length+' repeating',
+    '<div class="an-rows">'+rows+'</div>'+(rp.hidden?'<div class="an-more">'+rp.hidden+' more not shown</div>':''),rp.line);
+}
+function ageingPanel(m){
+  const ag=m.analytics.ageing;
+  if(ag.empty) return anPanel('CAR ageing and the open backlog','how long open CARs have waited','', '', ag.line, true);
+  const max=Math.max(1,...ag.bands.map(b=>b[1]));
+  const rows=ag.bands.map(b=>'<div class="an-row"><span class="nm">'+esc(b[0])+'</span>'
+    +'<span class="bar"><i class="fill" style="width:'+(b[1]/max*100).toFixed(1)+'%"></i></span>'
+    +'<span class="cnt">'+b[1]+'</span></div>').join('');
+  const body='<div class="an-rows">'+rows+'</div>'
+    +'<div class="an-legend"><span>Open at the report date <b>'+ag.open+'</b></span>'
+    +'<span>Closed this month <b>'+ag.closed+'</b></span>'
+    +'<span>Oldest <b>'+ag.oldest+' days</b></span>'
+    +'<span>'+(ag.with_due?'Past action date <b>'+ag.overdue+'</b>':'No action date recorded')+'</span></div>';
+  return anPanel('CAR ageing and the open backlog','how long each open corrective action has waited',ag.open+' open',body,ag.line);
+}
+function byDeptPanel(m){
+  const bd=m.analytics.byDept;
+  if(bd.empty) return anPanel('Open CARs by department','who holds the backlog','', '', bd.line, true);
+  const rows=bd.rows.map(r=>'<div class="an-row"><span class="nm">'+esc(r.name)+'</span>'
+    +'<span class="bar"><i class="fill" style="width:'+(r.n/bd.max*100).toFixed(1)+'%"></i></span>'
+    +'<span class="cnt">'+r.n+'</span><span class="age">oldest '+r.oldest+'d</span></div>').join('');
+  return anPanel('Open CARs by department','who holds them, and how long the oldest has waited',bd.total+' open',
+    '<div class="an-rows">'+rows+'</div>'+(bd.hidden?'<div class="an-more">'+bd.hidden+' more not shown</div>':''),bd.line);
+}
+function analysisPages(m){
+  const a=m.analytics;
+  const basis='<div class="note"><b>How these pages are computed.</b> Every figure here comes from the same model that builds the '
+    +'dashboard, applied to the same rows at the report date: conformity is conforming points divided by conforming + minor + major points, '
+    +'rounded to one decimal; a CAR is open when it was raised on or before the report date and not closed by it; movement compares against '
+    +'the most recent earlier month that holds an audit. Where an analysis has nothing to show, its panel says so in one line instead of '
+    +'drawing an empty frame.</div>';
+  const counted=[a.trend.empty?'trend':'trend',a.matrix.empty?'':'process by site',a.movement.empty?'':'movement',
+    a.repeats.empty?'':'repeat findings',a.ageing.empty?'':'CAR ageing',a.byDept.empty?'':'backlog by department'].filter(Boolean);
+  const note=(a.trend.empty||a.matrix.empty||a.movement.empty||a.repeats.empty)
+    ? '<div class="note" style="margin-top:4mm"><b>What could not be shown.</b> '
+      +[a.trend.empty?'no month in the window carries an audited point':null,a.matrix.empty?'no audit ran this month':null,
+        a.movement.empty?'no process has enough audited points in both periods to measure movement':null,
+        a.repeats.empty?'no finding repeats one from an earlier month':null].filter(Boolean).join('; ')+'.</div>'
+    : '';
+  return [
+    page(m,0,'Analysis','Conformity against the target',
+      (m.analytics.split.total
+        ? 'The same measure the dashboard draws, month by month, with the target he sets and the average of the months that have audits.'
+        : esc(m.period.label)+' holds no audit. The line shows the months around it, the month this page is about is marked, and the conclusion names the month it quotes.'),
+      trendSvg(m)+'<p class="an-line" style="margin:3mm 0 0">'+esc(m.analytics.trend.line)+'</p>'
+      +'<div style="height:5mm"></div>'+splitPanel(m)+basis+note),
+    page(m,0,'Analysis','Process by site, and what moved',
+      'Conformity for each process at each site audited this month, then the change against the previous period that holds audits.',
+      matrixPanel(m)+movementPanel(m)),
+    page(m,0,'Analysis','Repeat findings, and the open backlog',
+      'How long open corrective actions have waited, and which departments hold them.',
+      repeatsPanel(m)+ageingPanel(m)+byDeptPanel(m))
+  ];
+}
 /* ---------- document ---------- */
 function documentHtml(m){
-  const pages=[cover(m),summary(m),departments(m)]
-    .concat(majors(m)).concat(minors(m)).concat([cars(m),comparison(m),read(m)]);
-  // renumber: cover carries no page number
-  const numbered=pages.map((p,i)=>p);
-  return '<div class="rep-doc">'+pages.join('')+'</div>';
+  const pages=[cover(m),summary(m)].concat(analysisPages(m))
+    .concat([departments(m)]).concat(majors(m)).concat(minors(m)).concat([cars(m),comparison(m),read(m)]);
+  /* the footer number comes from the page's place in the document, so adding a page
+     never leaves two pages numbered the same */
+  const numbered=pages.map((p,i)=>p.replace(/<span class="pnum">\d+<\/span>/,'<span class="pnum">'+(i+1)+'</span>'));
+  return '<div class="rep-doc">'+numbered.join('')+'</div>';
 }
 
 function render(m){
@@ -287,5 +440,5 @@ function printReport(m){
   setTimeout(()=>{ try{ window.print(); }catch(e){} setTimeout(restore,60000); },60);
 }
 
-window.MonthlyReportPrint=Object.assign(window.MonthlyReportPrint||{},{cover,summary,departments,majors,minors,cars,comparison,read,document,render,printReport,page,esc,bar});
+window.MonthlyReportPrint=Object.assign(window.MonthlyReportPrint||{},{cover,summary,departments,majors,minors,cars,comparison,read,analysisPages,document,render,printReport,page,esc,bar,trendSvg,splitPanel,matrixPanel,movementPanel,repeatsPanel,ageingPanel,byDeptPanel});
 })();

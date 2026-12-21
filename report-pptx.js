@@ -287,18 +287,204 @@ function read(pptx,m,n){
   footer(s,m,n);
 }
 
+
+/* ---------- analysis slides: the dashboard's own analyses, drawn as slide shapes ---------- */
+function dashed(s,x1,y1,x2,y2,color){
+  const up=y2<y1;
+  s.addShape('line',{x:x1,y:up?y2:y1,w:Math.abs(x2-x1),h:Math.abs(y2-y1),
+    line:{color:color||C.red,width:0.9,dashType:'dash'},flipV:up});
+}
+function solid(s,x1,y1,x2,y2,color,width){
+  const up=y2<y1;
+  s.addShape('line',{x:x1,y:up?y2:y1,w:Math.abs(x2-x1),h:Math.abs(y2-y1),
+    line:{color:color||C.acc,width:width||1.6},flipV:up});
+}
+function dot(s,cx,cy,r,color){
+  s.addShape('ellipse',{x:cx-r,y:cy-r,w:2*r,h:2*r,fill:R(color||C.acc),line:{color:color||C.acc,width:0}});
+}
+function panelTitle(s,x,y,w,title,sub,fig){
+  text(s,title,{x,y,w:w-1.2,h:0.24,size:11,bold:true,color:C.deep});
+  if(sub) text(s,sub,{x,y:y+0.24,w:w-1.2,h:0.2,size:8,color:C.mut});
+  if(fig) text(s,fig,{x:x+w-1.2,y,w:1.2,h:0.24,size:8.5,bold:true,color:C.deep,align:'right'});
+}
+function lineChart(s,m,x,y,w,h){
+  const a=m.analytics.trend, pts=a.points;
+  const padL=0.42, padB=0.30, padT=0.16, padR=0.12;
+  const px=x+padL, py=y+padT, pw=w-padL-padR, ph=h-padT-padB;
+  const X=i=>px+(pts.length>1?pw*i/(pts.length-1):0);
+  const Y=v=>py+ph*(1-v/100);
+  [0,25,50,75,100].forEach(v=>{
+    solid(s,px,Y(v),px+pw,Y(v),'E6EDEF',0.6);
+    text(s,String(v)+'%',{x:x,y:Y(v)-0.10,w:padL-0.04,h:0.18,size:7,color:C.mut,align:'right'});
+  });
+  dashed(s,px,Y(a.target),px+pw,Y(a.target),C.red);
+  text(s,'target '+a.target+'%',{x:px+pw-1.1,y:Y(a.target)-0.22,w:1.1,h:0.18,size:7,color:C.red,align:'right'});
+  if(a.avg!=null){
+    dashed(s,px,Y(a.avg),px+pw,Y(a.avg),'8FA3AB');
+    text(s,'avg '+a.avg+'%',{x:px+pw-1.0,y:Y(a.avg)+0.03,w:1.0,h:0.18,size:7,color:C.mut,align:'right'});
+  }
+  for(let i=1;i<pts.length;i++){
+    if(pts[i-1].value==null||pts[i].value==null) continue;
+    solid(s,X(i-1),Y(pts[i-1].value),X(i),Y(pts[i].value),C.acc,1.8);
+  }
+  pts.forEach((p,i)=>{
+    if(p.value!=null){
+      dot(s,X(i),Y(p.value),0.045,C.acc);
+      text(s,String(p.value),{x:X(i)-0.35,y:Y(p.value)-0.26,w:0.7,h:0.2,size:8,bold:true,color:C.deep,align:'center'});
+    }
+    text(s,p.label,{x:X(i)-0.42,y:y+h-0.22,w:0.84,h:0.2,size:7.5,color:p.value==null?'9AACB2':C.ink,align:'center'});
+  });
+}
+function analysisTrend(pptx,m,n){
+  const s=pptx.addSlide(); const a=m.analytics;
+  header(s,m,'Analysis','Conformity against the target','The same measure the dashboard draws, month by month.');
+  panelTitle(s,L,1.78,7.9,'Conformity by month','each month in the window, with the target and the average','');
+  lineChart(s,m,L,2.06,7.9,3.42);
+  text(s,a.trend.line,{x:L,y:5.60,w:7.9,h:0.46,size:9,color:C.ink,line:1.25});
+  /* the split, on the right */
+  const sx=L+8.25, sw=CW-8.25, sp=a.split;
+  panelTitle(s,sx,1.78,sw,'How the points fell','conforming, minor, major',sp.total?sp.total+' points':'');
+  if(sp.empty){
+    text(s,sp.line,{x:sx,y:2.30,w:sw,h:0.5,size:9,color:C.ink,line:1.25});
+  } else {
+    const tot=sp.total||1; let bx=sx;
+    const segs=[[sp.conforming,'1F9D62'],[sp.minor,'E8A317'],[sp.major,'D64545'],[sp.unclassified,'8FA3AB']];
+    segs.forEach(([v,col])=>{ if(!v) return; const wd=sw*v/tot; rect(s,bx,2.34,wd,0.42,col);
+      if(wd>0.34) text(s,String(v),{x:bx,y:2.42,w:wd,h:0.26,size:9,bold:true,color:v===sp.conforming?'14262D':'FFFFFF',align:'center'});
+      bx+=wd; });
+    const legend=[[C.grn,'Conforming '+sp.conforming],['B97A08','Minor '+sp.minor],[C.red,'Major '+sp.major]];
+    if(sp.unclassified) legend.push(['8FA3AB','Unclassified '+sp.unclassified]);
+    legend.forEach(([col,lab],i)=>{
+      rect(s,sx,2.94+i*0.24+0.05,0.12,0.12,col);
+      text(s,lab,{x:sx+0.18,y:2.94+i*0.24,w:sw-0.2,h:0.2,size:8,color:C.ink});
+    });
+    const ly=2.94+legend.length*0.24+0.06;
+    text(s,'Conformity '+sp.conf+'%',{x:sx,y:ly,w:sw,h:0.26,size:9.5,bold:true,color:C.deep});
+    text(s,sp.line,{x:sx,y:ly+0.28,w:sw,h:0.6,size:9,color:C.ink,line:1.25});
+  }
+  footer(s,m,n);
+}
+function analysisMatrix(pptx,m,n){
+  const s=pptx.addSlide(); const a=m.analytics, mx=a.matrix;
+  header(s,m,'Analysis','Process by site, and what moved','Conformity for each process at each site audited this month, then the change since the previous period.');
+  panelTitle(s,L,1.78,CW,'Process by site','conformity % for each process at each audited site',m.period.label);
+  if(mx.empty){
+    text(s,mx.line,{x:L,y:2.32,w:CW,h:0.4,size:9,color:C.ink});
+  } else {
+    const labelW=1.0, gridX=L+labelW, gridW=CW-labelW;
+    const cw=Math.min(1.05,gridW/Math.max(1,mx.cols.length)), ch=0.40, top=2.58;
+    mx.cols.forEach((c,i)=>{
+      text(s,c.label,{x:gridX+i*cw+0.02,y:top-0.34,w:cw-0.04,h:0.32,size:7,bold:true,color:C.mut,align:'center',line:1.0});
+    });
+    mx.rows.forEach((r,ri)=>{
+      const ry=top+ri*(ch+0.08);
+      text(s,r.label,{x:L,y:ry+0.10,w:labelW-0.08,h:0.24,size:9.5,bold:true,color:C.ink});
+      r.cells.forEach((c,ci)=>{
+        const cx=gridX+ci*cw+0.02;
+        if(c.off) return;
+        if(c.value==null){ rect(s,cx,ry,cw-0.04,ch,'F2F6F7');
+          text(s,'–',{x:cx,y:ry+0.09,w:cw-0.04,h:0.24,size:9,color:'9AACB2',align:'center'}); return; }
+        rect(s,cx,ry,cw-0.04,ch,a.colour(c.value).replace('#',''));
+        text(s,String(c.value),{x:cx,y:ry+0.08,w:cw-0.04,h:0.26,size:9,bold:true,
+          color:(c.value>=55&&c.value<85)?C.ink:C.white,align:'center'});
+      });
+    });
+    const ly=top+mx.rows.length*(ch+0.08)+0.06;
+    const leg=[['D64545','under 55'],['E08A3C','55-64'],['E8B83B','65-74'],['5CB87F','75-84'],['1F9D62','85+']];
+    text(s,'Conformity',{x:L,y:ly,w:0.9,h:0.2,size:7.5,color:C.mut});
+    leg.forEach(([col,lab],i)=>{ rect(s,L+0.95+i*1.15,ly+0.04,0.12,0.12,col);
+      text(s,lab,{x:L+1.12+i*1.15,y:ly,w:1.0,h:0.2,size:7.5,color:C.ink}); });
+    text(s,mx.line,{x:L,y:ly+0.28,w:CW,h:0.3,size:9,color:C.ink});
+  }
+  /* movement: names on the left, a diverging chart to their right, the conclusion under it */
+  const mv=a.movement, my=4.30;
+  panelTitle(s,L,my,CW,'Movement since '+(mv.against||'the previous period'),'conformity points gained or lost, same process both periods',(mv.gains+mv.falls)+' moved');
+  if(mv.empty){
+    text(s,mv.line,{x:L,y:my+0.58,w:CW,h:0.36,size:9,color:C.ink,line:1.25});
+  } else {
+    const nameW=2.8, chartX=L+nameW+0.15, chartW=4.4, mid=chartX+chartW/2, half=chartW/2;
+    const rowH=0.30, y0=my+0.62;
+    solid(s,mid,y0,mid,y0+mv.rows.length*rowH,'C9D6DA',0.8);
+    mv.rows.forEach((r,i)=>{
+      const ry=y0+i*rowH;
+      text(s,r.name,{x:L,y:ry,w:nameW,h:0.24,size:8.5,color:C.ink});
+      const wd=Math.abs(r.delta)/mv.max*half;
+      if(r.delta>0) rect(s,mid,ry+0.05,wd,0.18,C.grn);
+      else rect(s,mid-wd,ry+0.05,wd,0.18,C.red);
+      text(s,(r.delta>0?'+':'')+r.delta,{x:mid+half+0.08,y:ry,w:0.7,h:0.24,size:8.5,bold:true,
+        color:r.delta>0?C.grn:C.red,align:'left'});
+    });
+    if(mv.hidden) text(s,mv.hidden+' more not shown',{x:L,y:y0+mv.rows.length*rowH,w:nameW,h:0.2,size:7.5,color:C.mut});
+    text(s,mv.line,{x:L,y:y0+Math.max(1,mv.rows.length)*rowH+0.10,w:CW,h:0.3,size:9,color:C.ink});
+  }
+  footer(s,m,n);
+}
+function analysisBacklog(pptx,m,n){
+  const s=pptx.addSlide(); const a=m.analytics;
+  header(s,m,'Analysis','Findings that repeat, and the backlog','Which findings keep coming back, how long open corrective actions have waited, and who holds them.');
+  /* repeats */
+  panelTitle(s,L,1.74,CW,'Repeat findings','the same audit point failing in more than one month',a.repeats.rows.length?a.repeats.rows.length+' repeating':'');
+  if(a.repeats.empty){
+    text(s,a.repeats.line,{x:L,y:2.24,w:CW,h:0.30,size:9,color:C.ink,line:1.25});
+  } else {
+    a.repeats.rows.forEach((r,i)=>{
+      const ry=2.26+i*0.28;
+      text(s,r.text,{x:L,y:ry,w:8.6,h:0.24,size:8.5,color:C.ink});
+      for(let k=0;k<6;k++) rect(s,L+8.9+k*0.14,ry+0.06,0.10,0.14,k<r.months?'D64545':'E6EDEF');
+      text(s,r.months+'m',{x:L+9.85,y:ry,w:0.4,h:0.22,size:8,bold:true,color:C.deep,align:'right'});
+    });
+    text(s,a.repeats.line,{x:L,y:2.30+a.repeats.rows.length*0.28,w:CW,h:0.28,size:9,color:C.ink,line:1.25});
+  }
+  /* ageing */
+  const ay=3.10;
+  panelTitle(s,L,ay,CW,'CAR ageing','how long each open corrective action has waited',a.ageing.open?a.ageing.open+' open':'');
+  if(a.ageing.empty){
+    text(s,a.ageing.line,{x:L,y:ay+0.50,w:CW,h:0.30,size:9,color:C.ink});
+  } else {
+    const max=Math.max(1,...a.ageing.bands.map(b=>b[1]));
+    a.ageing.bands.forEach((b,i)=>{
+      const ry=ay+0.54+i*0.28;
+      text(s,b[0],{x:L,y:ry+0.02,w:1.1,h:0.22,size:8.5,color:C.ink});
+      bar(s,L+1.15,ry+0.04,6.4,0.17,b[1]/max,C.deep);
+      text(s,String(b[1]),{x:L+7.65,y:ry,w:0.5,h:0.22,size:9,bold:true,color:C.deep,align:'right'});
+    });
+    text(s,a.ageing.line,{x:L,y:ay+0.58+a.ageing.bands.length*0.28,w:CW,h:0.28,size:9,color:C.ink,line:1.25});
+  }
+  /* by department */
+  const dy=5.16;
+  panelTitle(s,L,dy,CW,'Open CARs by department','who holds them, and how long the oldest has waited',a.byDept.total?a.byDept.total+' open':'');
+  if(a.byDept.empty){
+    text(s,a.byDept.line,{x:L,y:dy+0.50,w:CW,h:0.30,size:9,color:C.ink});
+  } else {
+    a.byDept.rows.forEach((r,i)=>{
+      const ry=dy+0.54+i*0.28;
+      text(s,r.name,{x:L,y:ry+0.02,w:3.0,h:0.22,size:8.5,color:C.ink});
+      bar(s,L+3.1,ry+0.04,4.4,0.17,r.n/a.byDept.max,C.deep);
+      text(s,String(r.n),{x:L+7.65,y:ry,w:0.5,h:0.22,size:9,bold:true,color:C.deep,align:'right'});
+      text(s,'oldest '+r.oldest+'d',{x:L+8.3,y:ry,w:1.2,h:0.22,size:8,color:C.mut,align:'left'});
+    });
+    if(a.byDept.hidden) text(s,a.byDept.hidden+' more not shown',{x:L+9.7,y:dy+0.54,w:2.6,h:0.2,size:7.5,color:C.mut});
+    text(s,a.byDept.line,{x:L,y:dy+0.58+a.byDept.rows.length*0.28,w:CW,h:0.28,size:9,color:C.ink,line:1.25});
+  }
+  footer(s,m,n);
+}
+
 /* ---------- build ---------- */
 function build(m){
   const pptx=newDeck();
-  cover(pptx,m);
-  summary(pptx,m,2);
-  departments(pptx,m,3);
-  majors(pptx,m,4);
+  let n=1;
+  cover(pptx,m); n++;
+  summary(pptx,m,n); n++;
+  analysisTrend(pptx,m,n); n++;
+  analysisMatrix(pptx,m,n); n++;
+  analysisBacklog(pptx,m,n); n++;
+  departments(pptx,m,n); n++;
+  majors(pptx,m,n); n++;
   const mn=m.minors.length?Math.ceil(m.minors.length/21):1;
-  minors(pptx,m,5);
-  cars(pptx,m,5+mn);
-  comparison(pptx,m,6+mn);
-  read(pptx,m,7+mn);
+  minors(pptx,m,n); n+=mn;
+  cars(pptx,m,n); n++;
+  comparison(pptx,m,n); n++;
+  read(pptx,m,n);
   return pptx;
 }
 
@@ -310,5 +496,5 @@ async function download(m){
   return fileName(m);
 }
 
-window.MonthlyReportPptx=Object.assign(window.MonthlyReportPptx||{},{build,download,fileName,minors,cars,comparison,read});
+window.MonthlyReportPptx=Object.assign(window.MonthlyReportPptx||{},{build,download,fileName,minors,cars,comparison,read,analysisTrend,analysisMatrix,analysisBacklog});
 })();

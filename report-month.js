@@ -152,6 +152,7 @@ function buildReport(data, month, asOf, target){
     e.delta=(e.q_conf!=null&&e.m_conf!=null)?Math.round((e.m_conf-e.q_conf)*10)/10:null; });
   m.quarter_sites=qs;
 
+  m.analytics=analytics(data,month,asof,target);
   m.recommendations=recommendations(m);
   m.narrative=narrative(m);
   return m;
@@ -270,5 +271,204 @@ function narrative(m){
   return n;
 }
 
-window.MonthlyReportModel={buildReport, helpers:{dmy,longDate,dayMonth,pct,fp,words,joinList,MONTHS}};
+
+/* ---------- the dashboard's analyses, computed here from the same rows ----------
+   Every figure below uses the dashboard's own definitions, so a chart in the report
+   and the same chart on screen cannot disagree:
+   conformity = conforming / (conforming + minor + major); a point is a nonconformity
+   when its result is minor, major, or a value the form no longer offers; ages are
+   whole days to the report date; movement only counts a process with at least three
+   audited points in both months; a cell exists only where the process belongs to the
+   site and an audit ran. */
+const MON_S=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+const RES_KNOWN={'conforming':1,'na':1,'ofi':1,'minor':1,'major':1};
+const resNorm=r=>String(r==null?'':r).trim().toLowerCase();
+const isNCres=r=>{ const v=resNorm(r); return v==='minor'||v==='major'||(v!==''&&!RES_KNOWN[v]); };
+const isUncRes=r=>{ const v=resNorm(r); return v!==''&&!RES_KNOWN[v]; };
+const scOf=fs=>{ const c=fs.filter(f=>f.result==='conforming').length, n=fs.filter(f=>isNCres(f.result)).length;
+  return (c+n)?Math.round(c*1000/(c+n))/10:null; };
+const normPt=s=>String(s||'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
+const clipT=(s,n)=>{ s=String(s||'').replace(/\s+/g,' ').trim(); return s.length>n?s.slice(0,n-1).replace(/[,;:.\s]+$/,'')+'…':s; };
+const pKey=iso=>{ const y=+iso.slice(0,4), mo=+iso.slice(5,7); return y*12+(mo-1); };
+const pLabel=k=>MONTHS[k%12]+' '+Math.floor(k/12);
+const pShort=k=>MON_S[k%12]+' '+Math.floor(k/12);
+const plural=(n,w)=>n+' '+w+(n===1?'':'s');
+const pEnd=k=>{ const y=Math.floor(k/12), mo=(k%12)+1; return iso(new Date(y,mo,0)); };
+
+function analytics(data, month, asOf, target){
+  const y=+month.slice(0,4), mo=+month.slice(5,7);
+  const cur=pKey(month+'-01'), prev=cur-1;
+  const asof=asOf||iso(new Date());
+  const sitesById={}, depsById={};
+  (data.sites||[]).forEach(s=>sitesById[s.id]=s);
+  (data.departments||[]).forEach(d=>depsById[d.id]=d);
+  const siteName=id=>(sitesById[id]&&sitesById[id].name)||('Site '+id);
+  const depName=id=>(depsById[id]&&depsById[id].name)||('Department '+id);
+  const audits=data.audits||[], findings=data.findings||[], cars=data.cars||[];
+  const auditById={}; audits.forEach(a=>auditById[a.id]=a);
+  const fsOfMonth=k=>findings.filter(f=>{ const a=auditById[f.audit_id]; return a&&a.audit_date&&pKey(a.audit_date)===k; });
+  const audOfMonth=k=>audits.filter(a=>a.audit_date&&pKey(a.audit_date)===k);
+
+  /* 1. conformity trend: six months ending with this one, gaps kept as gaps */
+  const trendPts=[];
+  for(let i=5;i>=0;i--){ const k=cur-i; const fs=fsOfMonth(k);
+    trendPts.push({key:k,label:pShort(k),full:pLabel(k),value:scOf(fs),points:fs.length}); }
+  const tVals=trendPts.filter(p=>p.value!=null);
+  const trendAvg=tVals.length?Math.round(tVals.reduce((s,p)=>s+p.value,0)/tVals.length*10)/10:null;
+  const lastTwo=tVals.slice(-2);
+  const trend={
+    points:trendPts, target:Math.round(target), avg:trendAvg,
+    scored:tVals.length,
+    empty:tVals.length===0,
+    line: !tVals.length
+      ? 'No month in the last six has an audited point, so there is no trend to draw.'
+      : (()=>{
+          const last=tVals[tVals.length-1];
+          const before=trendPts.filter(p=>p.key<last.key&&p.value!=null).slice(-1)[0];
+          const prevMonthHad=trendPts.some(p=>p.key===last.key-1&&p.value!=null);
+          if(prevMonthHad){
+            const pv=trendPts.filter(p=>p.key===last.key-1)[0];
+            return pv.value===last.value
+              ? (last.full+' is level with '+pv.full+' at '+last.value+'%, against a target of '+Math.round(target)+'%.')
+              : (last.full+' is '+Math.round(Math.abs(last.value-pv.value)*10)/10+' points '
+                 +(last.value>pv.value?'above':'below')+' '+pv.full+', at '+last.value+'% against a target of '+Math.round(target)+'%.');
+          }
+          return last.full+' sits at '+last.value+'%, against a target of '+Math.round(target)+'%; the month before it had no audit to compare with'
+            +(before?', so the last comparison point is '+before.full+' at '+before.value+'%.':'.');
+        })()
+  };
+
+  /* 2. the split of the audited points */
+  const curF=fsOfMonth(cur);
+  const split={conforming:0,minor:0,major:0,unclassified:0,total:0};
+  curF.forEach(f=>{ if(f.result==='conforming') split.conforming++;
+    else if(f.result==='minor') split.minor++;
+    else if(f.result==='major') split.major++;
+    else if(isUncRes(f.result)) split.unclassified++; });
+  split.total=split.conforming+split.minor+split.major+split.unclassified;
+  split.conf=split.total?Math.round(split.conforming*1000/split.total)/10:null;
+  split.empty=!split.total;
+  split.line= split.empty
+    ? 'No audit point was recorded in '+pLabel(cur)+', so there is nothing to split.'
+    : (split.conforming+' of '+split.total+' points conformed ('+split.conf+'%); '
+      +split.minor+' were minor'+(split.major?', '+split.major+' major':' and none was major')
+      +(split.unclassified?', '+split.unclassified+' unclassified':'')+'.');
+
+  /* 3. CAR ageing and the open backlog at the report date */
+  const openCars=cars.filter(c=>c.date_raised&&c.date_raised<=asof&&(!c.close_date||c.close_date>asof));
+  const closedInMonth=cars.filter(c=>c.close_date&&pKey(c.close_date)===cur);
+  const ageDays=c=>c.date_raised?days(c.date_raised,asof):0;
+  const ages=openCars.map(ageDays);
+  const bands=[['0-30 days',ages.filter(d=>d<=30).length],['31-60 days',ages.filter(d=>d>30&&d<=60).length],
+               ['61-90 days',ages.filter(d=>d>60&&d<=90).length],['over 90 days',ages.filter(d=>d>90).length]];
+  const overdue=openCars.filter(c=>c.action_date&&c.action_date<asof).length;
+  const withDue=openCars.filter(c=>c.action_date).length;
+  const oldest=ages.length?Math.max(...ages):null;
+  const ageing={bands, open:openCars.length, closed:closedInMonth.length, overdue, with_due:withDue,
+    oldest, empty:!openCars.length&&!closedInMonth.length,
+    line: (!openCars.length&&!closedInMonth.length)
+      ? 'No corrective action is open at the report date and none closed in '+pLabel(cur)+'.'
+      : (openCars.length
+          ? (overdue? overdue+' of the '+openCars.length+' open CARs are past their action date; the oldest has waited '+oldest+' days.'
+                    : (withDue? 'None of the '+openCars.length+' open CARs is past its action date; the oldest has waited '+oldest+' days.'
+                              : openCars.length+' CARs are open, the oldest '+oldest+' days, and none carries an action date, so overdue cannot be counted.'))
+          : 'No CAR is open; '+closedInMonth.length+' closed in '+pLabel(cur)+'.') };
+
+  /* 4. process by site, this month */
+  const curAud=audOfMonth(cur);
+  const sitesIn=[...new Set(curAud.map(a=>a.site_id))].map(id=>({id,name:siteName(id)}))
+    .sort((a,b)=>(sitesById[a.id]&&sitesById[a.id].id||0)-(sitesById[b.id]&&sitesById[b.id].id||0));
+  const depsIn=[...new Set(curAud.map(a=>a.department_id))].map(id=>depsById[id]||{id,name:depName(id)})
+    .sort((a,b)=>(a.sort||0)-(b.sort||0)||a.id-b.id);
+  const cellOf=(dep,site)=>{ const fs=curF.filter(f=>{ const a=auditById[f.audit_id];
+    return a&&a.department_id===dep.id&&a.site_id===site.id; }); return fs.length?scOf(fs):null; };
+  const belongs=(dep,site)=>!dep.site_ids||dep.site_ids.indexOf(site.id)>=0;
+  const matrix={rows:sitesIn.map(s=>({id:s.id,label:shortSiteName(s.name),
+      cells:depsIn.map(d=>{ const off=!belongs(d,s); return {label:procLabel(d),off,value:off?null:cellOf(d,s)}; })})),
+    cols:depsIn.map(d=>({id:d.id,label:procLabel(d)})), empty:!curAud.length};
+  matrix.legend=[{v:90,label:'90+'},{v:75,label:'75-89'},{v:65,label:'65-74'},{v:55,label:'55-64'},{v:0,label:'under 55'}];
+  const scored=[];
+  matrix.rows.forEach(r=>r.cells.forEach(c=>{ if(!c.off&&c.value!=null) scored.push({site:r.label,proc:c.label,v:c.value}); }));
+  const lowest=scored.length?Math.min(...scored.map(x=>x.v)):null;
+  const lowCells=scored.filter(x=>x.v===lowest);
+  matrix.line = !curAud.length ? 'No audit ran in '+pLabel(cur)+', so there is no process-by-site view.'
+    : !scored.length ? 'No process carried a scored point in '+pLabel(cur)+'.'
+    : (lowCells.length===1
+        ? ('The weakest cell is '+lowCells[0].proc+' at '+lowCells[0].site+', '+lowCells[0].v+'%; the strongest is '
+           +Math.max(...scored.map(x=>x.v))+'%.')
+        : (lowCells.map(x=>x.proc+' at '+x.site).join(', ')+' sit level at the bottom on '+lowest+'%.'));
+
+  /* 5. movement against the previous period, per process. The comparison period is the
+     most recent month before this one that holds an audit, and the line names it, so a
+     quiet month is skipped rather than reported as "nothing moved". */
+  const prevK=(()=>{ const ks=[...new Set(audits.map(a=>a.audit_date&&pKey(a.audit_date)).filter(k=>k!=null&&k<cur))].sort((a,b)=>b-a);
+    return ks.length?ks[0]:null; })();
+  const prevF=prevK==null?[]:fsOfMonth(prevK);
+  const prevLbl=prevK==null?'':pLabel(prevK);
+  const mvAll=depsIn.map(d=>{
+    const cf=curF.filter(f=>{ const a=auditById[f.audit_id]; return a&&a.department_id===d.id; });
+    const pf=prevF.filter(f=>{ const a=auditById[f.audit_id]; return a&&a.department_id===d.id; });
+    const cs=scOf(cf), ps=scOf(pf);
+    if(cf.length<3||pf.length<3||cs==null||ps==null) return null;
+    return {name:procLabel(d),delta:Math.round((cs-ps)*10)/10,cs,ps};
+  }).filter(x=>x&&x.delta!==0).sort((a,b)=>Math.abs(b.delta)-Math.abs(a.delta));
+  const mvTop=mvAll.slice(0,8);
+  const gains=mvAll.filter(x=>x.delta>0).length, falls=mvAll.filter(x=>x.delta<0).length;
+  const movement={rows:mvTop,hidden:mvAll.length-mvTop.length,gains,falls,unit:'process',
+    max:Math.max(10,...mvTop.map(x=>Math.abs(x.delta))),
+    empty:!mvTop.length,
+    against:prevLbl,
+    line: mvTop.length
+      ? ((prevK!==cur-1?'The month before '+pLabel(cur)+' had no audit, so this compares with '+prevLbl+'. ':'')
+        +(gains&&falls? plural(gains,'process')+' up, '+falls+' down against '+prevLbl+'.'
+        : gains? plural(gains,'process')+' up, none down against '+prevLbl+'.'
+        : 'None up, '+plural(falls,'process')+' down against '+prevLbl+'.'))
+      : (prevK==null? 'No audit ran before '+pLabel(cur)+', so there is no earlier period to measure movement against.'
+        : 'No process carried three audited points in both '+pLabel(cur)+' and '+prevLbl+', so no movement can be measured.')};
+
+  /* 6. findings that repeat across months */
+  const groups=new Map();
+  findings.forEach(f=>{ if(!isNCres(f.result)) return; const a=auditById[f.audit_id]; if(!a||!a.audit_date) return;
+    const k=a.site_id+'|'+a.department_id+'|'+normPt(f.audit_point);
+    if(!groups.has(k)) groups.set(k,{text:f.audit_point,site:a.site_id,dep:a.department_id,items:[]});
+    groups.get(k).items.push({f,a,k:pKey(a.audit_date)}); });
+  const reps=[...groups.values()].map(g=>{ const ks=[...new Set(g.items.map(i=>i.k))].sort((a,b)=>a-b);
+    return {text:g.text,site:g.site,dep:g.dep,months:ks,last:ks[ks.length-1],n:g.items.length}; });
+  const repsNow=reps.filter(r=>r.last===cur&&r.months.length>=2).sort((a,b)=>b.months.length-a.months.length||b.n-a.n);
+  const repTop=repsNow.slice(0,5);
+  const repeats={rows:repTop.map(r=>({text:clipT(r.text,70),full:r.text,months:r.months.length,site:siteName(r.site),dept:depName(r.dep)})),
+    hidden:repsNow.length-repTop.length, empty:!repTop.length,
+    line: repTop.length
+      ? (repsNow.length+(repsNow.length===1?' finding repeats':' findings repeat')+' across months; the worst has failed in '+repTop[0].months+' of them.')
+      : (curF.length? 'No finding in '+pLabel(cur)+' repeats one raised in an earlier month.' : 'No audit ran in '+pLabel(cur)+', so no repeat can be found.')};
+
+  /* 7. open CARs by the department that holds them */
+  const m=new Map();
+  openCars.forEach(c=>{ const k=String(c.department_id); let r=m.get(k);
+    if(!r){ r={name:depName(c.department_id),n:0,oldest:0}; m.set(k,r); }
+    r.n++; const ag=ageDays(c); if(ag>r.oldest) r.oldest=ag; });
+  const carDep=[...m.values()].sort((a,b)=>b.n-a.n||b.oldest-a.oldest);
+  const cdTop=carDep.slice(0,6);
+  const cdOldest=carDep.length?Math.max(...carDep.map(d=>d.oldest)):null;
+  const cdOldDept=carDep.slice().sort((a,b)=>b.oldest-a.oldest)[0];
+  const byDept={rows:cdTop,hidden:carDep.length-cdTop.length,total:openCars.length,max:Math.max(1,...carDep.map(d=>d.n)),
+    empty:!cdTop.length,
+    line: !carDep.length ? 'No corrective action is open, so no department holds a backlog.'
+      : carDep.length===1 ? ('Every open CAR sits with '+carDep[0].name+'; the oldest has waited '+carDep[0].oldest+' days.')
+      : (carDep[0].name===cdOldDept.name
+          ? (carDep[0].name+' holds most ('+carDep[0].n+'); its oldest has waited '+cdOldest+' days.')
+          : (carDep[0].name+' holds most ('+carDep[0].n+'); '+cdOldDept.name+' has the oldest, '+cdOldest+' days.'))};
+
+  return {trend,split,ageing,matrix,movement,repeats,byDept,
+    colour:v=>v>=85?'#1f9d62':v>=75?'#5cb87f':v>=65?'#e8b83b':v>=55?'#e08a3c':'#d64545'};
+}
+function shortSiteName(n){
+  if(n==='Galleria40') return 'G40 Mall';
+  if(n==='Edge Galleria40') return 'G40 Edge';
+  return String(n).replace(/^Edge\s+/,'');
+}
+const PROC_LBL={LF:'Lost & found',LS:'Leasing',SH:'SP housekeeping',SM:'SP maintenance',PC:'Procurement',BP:'Edge process',MK:'Marketing',EM:'Energy mgmt',PI:'Inspection',HO:'Handover',MO:'Move-outs',SC:'Scrap',OM:'Op. manual',GT:'Grease trap',TG:'Relations',RD:'RDD',PK:'Parking',SE:'Security',ITP:'IT'};
+function procLabel(d){ return PROC_LBL[d.code]||d.name||d.code||('Department '+d.id); }
+
+window.MonthlyReportModel={buildReport, analytics, helpers:{dmy,longDate,dayMonth,pct,fp,words,joinList,MONTHS,MON_S,pShort,pLabel}};
 })();
