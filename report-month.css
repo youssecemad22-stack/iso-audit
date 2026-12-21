@@ -1,0 +1,87 @@
+/* Monthly report layout, used only inside #rep-print. Same design as the
+   approved November sample: A4, Arial, teal/deep-blue palette. */
+
+#rep-print { display: none; }
+@media print {
+  #app, #toast { display: none !important; }
+  #rep-print { display: block; }
+  #rep-print .page { box-shadow: none; }
+}
+@page { size: A4; margin: 0; }
+#rep-print * { box-sizing: border-box; }
+#rep-print, #rep-print { margin: 0; padding: 0; }
+#rep-print { font-family: Arial, "Liberation Sans", Helvetica, sans-serif; color: #14262d;
+font-size: 9.4pt; line-height: 1.45; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+#rep-print .page { width: 210mm; height: 297mm; padding: 15mm 16mm 13mm; position: relative; overflow: hidden;
+page-break-after: always; background: #fff; }
+#rep-print .page:last-child { page-break-after: auto; }
+#rep-print .rh { display: flex; align-items: center; justify-content: space-between;
+border-bottom: 0.6pt solid #dfe6e9; padding-bottom: 2.4mm; margin-bottom: 6mm; }
+#rep-print .rh img { height: 7.4mm; }
+#rep-print .rh .rt { font-size: 7.6pt; color: #5d7078; letter-spacing: .02em; }
+#rep-print .rf { position: absolute; left: 16mm; right: 16mm; bottom: 9mm; display: flex; justify-content: space-between;
+font-size: 7.2pt; color: #5d7078; border-top: 0.6pt solid #dfe6e9; padding-top: 2mm; }
+#rep-print h1 { font-size: 19pt; line-height: 1.15; margin: 0 0 2mm; font-weight: 700; letter-spacing: -0.01em; color: #0f3d4c; }
+#rep-print h2 { font-size: 12.5pt; margin: 0 0 1mm; font-weight: 700; color: #0f3d4c; }
+#rep-print .kicker { font-size: 7.6pt; letter-spacing: .14em; text-transform: uppercase; color: #14a38b; font-weight: 700; margin-bottom: 1.4mm; }
+#rep-print .lede { color: #5d7078; font-size: 9.2pt; margin: 0 0 5mm; }
+#rep-print p { margin: 0 0 2.6mm; }
+#rep-print .small { font-size: 8pt; color: #5d7078; }
+#rep-print .rule { height: 2.4pt; background: #14a38b; width: 22mm; margin: 0 0 5mm; }
+/* cover */
+#rep-print .page.cover { display: flex; flex-direction: column; }
+#rep-print .cover .top { display: flex; align-items: flex-start; justify-content: space-between; }
+#rep-print .cover .top img { height: 10mm; }
+#rep-print .cover .top .edge img { height: 8mm; }
+#rep-print .cover .top .edge { text-align: right; }
+#rep-print .cover .mid { margin-top: 46mm; }
+#rep-print .cover .big { font-size: 34pt; line-height: 1.08; font-weight: 700; letter-spacing: -0.015em; color: #0f3d4c; margin: 0 0 3mm; }
+#rep-print .cover .mon { font-size: 19pt; color: #14a38b; font-weight: 700; margin: 0 0 8mm; }
+#rep-print .cover .sub { font-size: 11pt; color: #14262d; max-width: 120mm; }
+#rep-print .cover .foot { margin-top: auto; display: flex; justify-content: space-between; align-items: flex-end;
+border-top: 0.6pt solid #dfe6e9; padding-top: 4mm; }
+#rep-print .cover .foot .who { font-size: 9pt; }
+#rep-print .cover .foot .who b { display: block; font-size: 11pt; }
+#rep-print .cover .foot .meta { text-align: right; font-size: 8pt; color: #5d7078; }
+/* kpis */
+#rep-print .kpis { display: grid; grid-template-columns: repeat(3, 1fr); gap: 3mm; margin-bottom: 5mm; }
+#rep-print .kpi { border: 0.6pt solid #dfe6e9; border-radius: 2.4mm; padding: 3.2mm 3.6mm; }
+#rep-print .kpi b { display: block; font-size: 20pt; line-height: 1.1; font-weight: 700; letter-spacing: -0.01em; }
+#rep-print .kpi span { font-size: 7.8pt; color: #5d7078; display: block; margin-top: 0.8mm; }
+#rep-print .kpi.red b { color: #c0392b; } .kpi.amb b { color: #b97a08; } .kpi.grn b { color: #1f7a55; }
+#rep-print .kpi.deep b { color: #0f3d4c; }
+/* narrative block */
+#rep-print .read { border-left: 2.2pt solid #14a38b; padding: 0.4mm 0 0.4mm 4mm; }
+#rep-print .read p { margin: 0 0 2.4mm; }
+#rep-print .read p:last-child { margin-bottom: 0; }
+/* tables */
+#rep-print table { width: 100%; border-collapse: collapse; font-size: 8pt; }
+#rep-print thead th { text-align: left; font-size: 7.2pt; letter-spacing: .06em; text-transform: uppercase; color: #5d7078;
+font-weight: 700; border-bottom: 0.8pt solid #14262d; padding: 0 1.6mm 1.6mm; }
+#rep-print tbody td { padding: 1.7mm 1.6mm; border-bottom: 0.5pt solid #dfe6e9; vertical-align: top; }
+#rep-print tbody tr:last-child td { border-bottom: none; }
+#rep-print .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+#rep-print .grp td { background: #f3f6f7; font-weight: 700; font-size: 7.6pt; color: #0f3d4c; padding: 1.6mm; }
+#rep-print .tag { display: inline-block; font-size: 6.6pt; font-weight: 700; letter-spacing: .06em; text-transform: uppercase;
+padding: 0.5mm 1.4mm; border-radius: 1mm; }
+#rep-print .tag.major { background: #f7e4e1; color: #c0392b; }
+#rep-print .tag.minor { background: #fbf0da; color: #b97a08; }
+#rep-print .tag.closed { background: #e3f2ec; color: #1f7a55; }
+#rep-print .tag.open { background: #f2f4f5; color: #5d7078; }
+/* bar in cell */
+#rep-print .bar { height: 2.2mm; border-radius: 1mm; background: #f3f6f7; position: relative; overflow: hidden; min-width: 18mm; }
+#rep-print .bar i { position: absolute; inset: 0 auto 0 0; background: #14a38b; display: block; }
+/* major cards */
+#rep-print .mj { border: 0.6pt solid #dfe6e9; border-left: 2.4pt solid #c0392b; border-radius: 2mm; padding: 3.4mm 4mm; margin-bottom: 4mm; }
+#rep-print .mj .h { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 1.6mm; }
+#rep-print .mj .h b { font-size: 10.4pt; color: #0f3d4c; }
+#rep-print .mj .h span { font-size: 7.6pt; color: #5d7078; }
+#rep-print .mj .pt { font-size: 10pt; margin-bottom: 2mm; }
+#rep-print .mj .row { display: flex; gap: 6mm; font-size: 7.8pt; color: #5d7078; }
+#rep-print .mj .row b { color: #14262d; font-weight: 700; }
+#rep-print .mj .act { font-size: 8.2pt; color: #14262d; margin-top: 2mm; border-top: 0.5pt solid #dfe6e9; padding-top: 1.6mm; }
+/* two column helper */
+#rep-print .two { display: grid; grid-template-columns: 1fr 1fr; gap: 6mm; }
+#rep-print .stat { display: flex; justify-content: space-between; border-bottom: 0.5pt solid #dfe6e9; padding: 1.8mm 0; font-size: 8.6pt; }
+#rep-print .stat b { font-variant-numeric: tabular-nums; }
+#rep-print .note { background: #f3f6f7; border-radius: 2mm; padding: 3mm 3.4mm; font-size: 8.2pt; color: #14262d; }
