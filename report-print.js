@@ -12,7 +12,7 @@ function page(m,n,kicker,title,lede,inner,cls){
     +'<div class="rh"><img src="'+(window.MR_LOGO||'')+'" alt="Raya Smart Buildings">'
     +'<div class="rt">'+esc(kicker)+' &nbsp;·&nbsp; '+esc(m.period.label)+'</div></div>'
     +'<div class="kicker">'+esc(kicker)+'</div>'
-    +'<h1>'+esc(title)+'</h1>'
+    +(title?'<h1>'+esc(title)+'</h1>':'')
     +(lede?'<p class="lede">'+esc(lede)+'</p>':'')
     +inner
     +'<div class="rf"><span>Monthly Audit Report &nbsp;·&nbsp; '+esc(m.period.label)
@@ -412,9 +412,153 @@ function analysisPages(m){
   ];
 }
 /* ---------- document ---------- */
+
+/* ---------- the analyses that need the quarter and the whole history ---------- */
+function planPanel(m){
+  const p=m.more.plan;
+  if(p.empty) return anPanel('Audit plan completion','planned against done, '+p.q,'', '', p.line, true);
+  const rows=p.rows.map(r=>'<tr><td>'+esc(r.site)+'</td><td class="num">'+r.planned+'</td><td class="num">'+r.done+'</td>'
+    +'<td class="num">'+(r.planned-r.done)+'</td><td style="width:34mm">'+bar(r.planned?r.done/r.planned*100:0,{height:'3mm'})+'</td></tr>').join('');
+  const body='<table><thead><tr><th>Site</th><th class="num">Planned</th><th class="num">Ran</th><th class="num">Not run</th><th></th></tr></thead><tbody>'
+    +rows+'</tbody></table>'
+    +'<div class="an-more">'+(p.due?'Plan dated '+esc(p.due)+'. ':'')+'Audits that ran outside the plan: '+p.extra+'.</div>';
+  return anPanel('Audit plan completion','what the '+p.q+' plan asked for against what ran by '+m.period.as_of_label,
+    p.done+' of '+p.planned,body,p.line);
+}
+function qoqPanel(m){
+  const q=m.more.qoq;
+  if(q.empty) return anPanel('Quarter against quarter',q.cur+' against '+q.prev,'','',q.line,true);
+  const rows=q.rows.map(r=>{ const a=String(r[1]), b=String(r[2]);
+    return '<tr><td>'+esc(r[0])+'</td><td class="num"><b>'+esc(a)+'</b></td><td class="num">'+esc(b)+'</td></tr>'; }).join('');
+  const body='<table><thead><tr><th>Measure</th><th class="num">'+esc(q.cur)+'</th><th class="num">'+esc(q.prev)+'</th></tr></thead><tbody>'
+    +rows+'</tbody></table>';
+  return anPanel('Quarter against quarter','the quarter this month sits in, against the one before',q.cur,body,q.line);
+}
+function rankColour(v){ return v==null?'#c9d4d8':v>=85?'#1f9d62':v>=75?'#5cb87f':v>=65?'#e8b83b':v>=55?'#e08a3c':'#d64545'; }
+function rankPanel(m){
+  const r=m.more.rank;
+  if(r.empty) return anPanel('Department ranking across sites','conformity per department this month','','',r.line,true);
+  const rows=r.rows.map(x=>'<div class="an-row"><span class="nm">'+esc(x.name)+'</span>'
+    +'<span class="bar"><i class="fill" style="width:'+Math.max(1,x.conf||0)+'%;background:'+rankColour(x.conf)+'"></i></span>'
+    +'<span class="v">'+fp(x.conf)+'</span>'
+    +'<span class="cnt">'+x.points+'</span><span class="age">'+x.sites+(x.sites===1?' site':' sites')+'</span></div>').join('');
+  return anPanel('Department ranking across sites','conformity per department, highest first',r.rows.length+' ranked',
+    rows+(r.hidden?'<p class="an-fine">'+r.hidden+' more not shown.</p>':''),r.line);
+}
+function closurePanel(m){
+  const c=m.more.closure;
+  if(c.empty) return anPanel('CAR closures over time','corrective actions raised and closed, month by month','','',c.line,true);
+  const w=470,h=132,pad={l:8,r:8,t:10,b:26}, n=c.rows.length;
+  const bw=(w-pad.l-pad.r)/n;
+  const Y=v=>pad.t+(h-pad.t-pad.b)-(v/c.max)*(h-pad.t-pad.b);
+  const bars=c.rows.map((r,i)=>{ const x=pad.l+i*bw;
+    const wr=(bw-10)*0.44;
+    return '<rect x="'+(x+3).toFixed(1)+'" y="'+Y(r.raised).toFixed(1)+'" width="'+wr.toFixed(1)+'" height="'+Math.max(0,pad.t+(h-pad.t-pad.b)-Y(r.raised)).toFixed(1)+'" fill="#b97a08"/>'
+      +'<rect x="'+(x+5+wr).toFixed(1)+'" y="'+Y(r.closed).toFixed(1)+'" width="'+wr.toFixed(1)+'" height="'+Math.max(0,pad.t+(h-pad.t-pad.b)-Y(r.closed)).toFixed(1)+'" fill="#1f7a55"/>'
+      +'<text class="ax" x="'+(x+bw/2).toFixed(1)+'" y="'+(h-9)+'" text-anchor="middle">'+esc(r.label)+'</text>'
+      +'<text class="ax" x="'+(x+3+wr/2).toFixed(1)+'" y="'+(Y(r.raised)-3).toFixed(1)+'" text-anchor="middle">'+r.raised+'</text>'
+      +'<text class="ax" x="'+(x+5+wr+wr/2).toFixed(1)+'" y="'+(Y(r.closed)-3).toFixed(1)+'" text-anchor="middle">'+r.closed+'</text>'; }).join('');
+  const legend='<div class="an-legend"><span><i style="background:#b97a08"></i>Raised</span><span><i style="background:#1f7a55"></i>Closed</span></div>';
+  const body='<svg class="an-svg" viewBox="0 0 '+w+' '+h+'" width="100%" style="height:auto" aria-hidden="true">'+bars+'</svg>'+legend;
+  return anPanel('CAR closures over time','corrective actions raised and closed, month by month','6 months',body,c.line);
+}
+function sitesPanel(m){
+  const s=m.more.sites;
+  if(s.empty) return anPanel('Site against site','every site audited this month, side by side','','',s.line,true);
+  const rows=s.rows.map(r=>'<tr><td><b>'+esc(r.site)+'</b></td><td class="num">'+r.audits+'</td><td class="num">'+r.points+'</td>'
+    +'<td class="num"><b>'+fp(r.conf)+'</b></td><td style="width:30mm">'+bar(r.conf||0,{height:'3mm'})+'</td>'
+    +'<td class="num">'+r.nc+'</td><td class="num">'+r.open+'</td></tr>').join('');
+  const body='<table><thead><tr><th>Site</th><th class="num">Audits</th><th class="num">Points</th><th class="num">Conformity</th><th></th>'
+    +'<th class="num">NCs</th><th class="num">Open CARs</th></tr></thead><tbody>'+rows+'</tbody></table>';
+  return anPanel('Site against site','conformity, volume and backlog at each site audited this month','',body,s.line);
+}
+function closeavgPanel(m){
+  const c=m.more.closeavg;
+  if(c.empty) return anPanel('Average time to close a CAR','from the day it was raised to the day it closed','','',c.line,true);
+  const big='<table><tbody>'
+    +'<tr><td>Average</td><td class="num"><b>'+c.avg+' days</b></td></tr>'
+    +'<tr><td>Median</td><td class="num"><b>'+c.med+' days</b></td></tr>'
+    +'<tr><td>Fastest</td><td class="num">'+c.fast+' days</td></tr>'
+    +'<tr><td>Slowest</td><td class="num">'+c.slow+' days</td></tr>'
+    +'<tr><td>Closed CARs measured</td><td class="num">'+c.n+'</td></tr></tbody></table>';
+  return anPanel('Average time to close a CAR','from the day it was raised to the day it closed',c.n+' closed',big,c.line);
+}
+
+/* every section that is a panel, by key: the dashboard and the print pages both
+   render these exact strings, so a chart on screen and in the PDF cannot differ */
+function panelFor(key,m){
+  switch(key){
+    case 'trend': return trendPanel(m);
+    case 'split': return splitPanel(m);
+    case 'matrix': return matrixPanel(m);
+    case 'movement': return movementPanel(m);
+    case 'repeats': return repeatsPanel(m);
+    case 'ageing': return ageingPanel(m);
+    case 'bydept': return byDeptPanel(m);
+    case 'plan': return planPanel(m);
+    case 'qoq': return qoqPanel(m);
+    case 'rank': return rankPanel(m);
+    case 'closure': return closurePanel(m);
+    case 'sites': return sitesPanel(m);
+    case 'closeavg': return closeavgPanel(m);
+  }
+  return '';
+}
+function trendPanel(m){
+  const a=m.analytics.trend;
+  return '<div class="an-panel"><div class="an-head"><div><h3>Conformity against the target</h3>'
+    +'<span class="an-sub">each month in the window, with the target and the average</span></div>'
+    +(a.avg!=null?'<span class="an-fig">avg '+a.avg+'%</span>':'')+'</div>'
+    +trendSvg(m)+'<p class="an-line">'+esc(a.line)+'</p></div>';
+}
+
+
+/* ---------- the document: only what the reader selected ---------- */
+const ANALYSIS_W={trend:126,split:40,matrix:76,movement:58,repeats:42,ageing:68,bydept:58,
+  plan:66,qoq:50,rank:74,closure:84,sites:58,closeavg:52};
+
+function stripHead(html){
+  const at=html.indexOf('<div class="an-head">');
+  if(at<0) return html;
+  let i=at, depth=0;
+  while(i<html.length){
+    const o=html.indexOf('<div',i+1), c=html.indexOf('</div>',i+1);
+    if(c<0) return html;
+    if(o>=0&&o<c){ depth++; i=o; }
+    else { if(depth===0) return html.slice(0,at)+html.slice(c+6); depth--; i=c; }
+  }
+  return html;
+}
+function analysisPagesFor(m){
+  const sel=m.sections||{};
+  const units=(M.SECTIONS||[]).filter(x=>x.group==='Analyses'&&sel[x.k]);
+  const pages=[]; let cur=[],h=0;
+  const BUDGET=212;
+  units.forEach(u=>{
+    const w=(ANALYSIS_W[u.k]||70)+5;
+    if(cur.length&&h+w>BUDGET){ pages.push(cur); cur=[]; h=0; }
+    cur.push(u); h+=w;
+  });
+  if(cur.length) pages.push(cur);
+  return pages.map(group=>{
+    const htmls=group.map(u=>panelFor(u.k,m)).filter(Boolean);
+    const one=htmls.length===1;
+    let title='';
+    if(one){ const mm=htmls[0].match(/<h3>([\s\S]*?)<\/h3>/); if(mm) title=mm[1]; }
+    const body=one?stripHead(htmls[0]):htmls.join('');
+    return page(m,0,'Analysis',title,'',body);
+  });
+}
+
 function documentHtml(m){
-  const pages=[cover(m),summary(m)].concat(analysisPages(m))
-    .concat([departments(m)]).concat(majors(m)).concat(minors(m)).concat([cars(m),comparison(m),read(m)]);
+  const sel=m.sections||M.resolveSections(null);
+  let pages=[cover(m),summary(m)].concat(analysisPagesFor(m));
+  if(sel.res) pages.push(departments(m));
+  if(sel.maj) pages=pages.concat(majors(m));
+  if(sel.min) pages=pages.concat(minors(m));
+  if(sel.cars) pages.push(cars(m));
+  if(sel.cmp) pages.push(comparison(m));
+  pages.push(read(m));
   /* the footer number comes from the page's place in the document, so adding a page
      never leaves two pages numbered the same */
   const numbered=pages.map((p,i)=>p.replace(/<span class="pnum">\d+<\/span>/,'<span class="pnum">'+(i+1)+'</span>'));
@@ -440,5 +584,5 @@ function printReport(m){
   setTimeout(()=>{ try{ window.print(); }catch(e){} setTimeout(restore,60000); },60);
 }
 
-window.MonthlyReportPrint=Object.assign(window.MonthlyReportPrint||{},{cover,summary,departments,majors,minors,cars,comparison,read,analysisPages,document,render,printReport,page,esc,bar,trendSvg,splitPanel,matrixPanel,movementPanel,repeatsPanel,ageingPanel,byDeptPanel});
+window.MonthlyReportPrint=Object.assign(window.MonthlyReportPrint||{},{panelFor,planPanel,qoqPanel,rankPanel,closurePanel,sitesPanel,closeavgPanel,cover,summary,departments,majors,minors,cars,comparison,read,analysisPages,document,render,printReport,page,esc,bar,trendSvg,splitPanel,matrixPanel,movementPanel,repeatsPanel,ageingPanel,byDeptPanel});
 })();

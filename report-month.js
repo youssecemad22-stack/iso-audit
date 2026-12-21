@@ -22,7 +22,7 @@ function joinList(a,sep){ a=a.filter(Boolean); if(!a.length) return ''; if(a.len
   return a.slice(0,-1).join(', ')+sep+a[a.length-1]; }
 
 /* ---------- the model ---------- */
-function buildReport(data, month, asOf, target){
+function buildReport(data, month, asOf, target, opts){
   const y=+month.slice(0,4), mo=+month.slice(5,7);
   const start=iso(new Date(y,mo-1,1)), end=monthEnd(y,mo);
   const asof=asOf||iso(new Date());
@@ -153,6 +153,8 @@ function buildReport(data, month, asOf, target){
   m.quarter_sites=qs;
 
   m.analytics=analytics(data,month,asof,target);
+  m.more=more(data,month,asof,target);
+  m.sections=resolveSections(opts&&opts.sections);
   m.recommendations=recommendations(m);
   m.narrative=narrative(m);
   return m;
@@ -470,5 +472,154 @@ function shortSiteName(n){
 const PROC_LBL={LF:'Lost & found',LS:'Leasing',SH:'SP housekeeping',SM:'SP maintenance',PC:'Procurement',BP:'Edge process',MK:'Marketing',EM:'Energy mgmt',PI:'Inspection',HO:'Handover',MO:'Move-outs',SC:'Scrap',OM:'Op. manual',GT:'Grease trap',TG:'Relations',RD:'RDD',PK:'Parking',SE:'Security',ITP:'IT'};
 function procLabel(d){ return PROC_LBL[d.code]||d.name||d.code||('Department '+d.id); }
 
-window.MonthlyReportModel={buildReport, analytics, helpers:{dmy,longDate,dayMonth,pct,fp,words,joinList,MONTHS,MON_S,pShort,pLabel}};
+
+/* ---------- what the report can carry ----------
+   One list, used by the picker in the app and by both renderers. A section that cannot be
+   produced from the data is not in this list at all, so the picker can never offer a
+   choice that prints nothing. Cover, summary and the closing read are structural: they
+   are not sections and cannot be switched off. */
+const SECTIONS=[
+  {k:'res',label:'Results by department',group:'Pages'},
+  {k:'maj',label:'Major nonconformities',group:'Pages'},
+  {k:'min',label:'Minor nonconformities',group:'Pages'},
+  {k:'cars',label:'CAR status',group:'Pages'},
+  {k:'cmp',label:'Against the previous period',group:'Pages'},
+  {k:'trend',label:'Conformity against the target',group:'Analyses'},
+  {k:'split',label:'How the audited points fell',group:'Analyses'},
+  {k:'matrix',label:'Process by site',group:'Analyses'},
+  {k:'movement',label:'Movement since the previous period',group:'Analyses'},
+  {k:'repeats',label:'Repeat findings',group:'Analyses'},
+  {k:'ageing',label:'CAR ageing',group:'Analyses'},
+  {k:'bydept',label:'Open CARs by department',group:'Analyses'},
+  {k:'plan',label:'Audit plan completion',group:'Analyses'},
+  {k:'qoq',label:'Quarter against quarter',group:'Analyses'},
+  {k:'rank',label:'Department ranking across sites',group:'Analyses'},
+  {k:'closure',label:'CAR closures over time',group:'Analyses'},
+  {k:'sites',label:'Site against site',group:'Analyses'},
+  {k:'closeavg',label:'Average time to close a CAR',group:'Analyses'}
+];
+const SECTION_KEYS=SECTIONS.map(x=>x.k);
+function resolveSections(pick){
+  const out={};
+  SECTION_KEYS.forEach(k=>{ out[k]=!(pick&&pick[k]===false); });
+  return out;
+}
+
+/* ---------- the analyses that need the quarter and the whole history ---------- */
+function more(data, month, asOf, target){
+  const audits=(data.audits||[]).slice(), findings=(data.findings||[]).slice(), cars=(data.cars||[]).slice();
+  const sites=data.sites||[], deps=data.departments||[];
+  const siteName=id=>{ const s=sites.find(x=>String(x.id)===String(id)); return s?s.name:'Site '+id; };
+  const depName=id=>{ const d=deps.find(x=>String(x.id)===String(id)); return d?d.name:'Department '+id; };
+  const auditById={}; audits.forEach(a=>auditById[a.id]=a);
+  const fsOf=ids=>findings.filter(f=>ids.has(f.audit_id));
+  const conf=fs=>scOf(fs);
+  const [yy,mm]=month.split('-').map(Number);
+  const q=Math.floor((mm-1)/3)+1;
+  const qStart=iso(new Date(yy,(q-1)*3,1)), qEnd=iso(new Date(yy,(q-1)*3+3,0));
+  const pQ=q===1?4:q-1, pY=q===1?yy-1:yy;
+  const pqStart=iso(new Date(pY,(pQ-1)*3,1)), pqEnd=iso(new Date(pY,(pQ-1)*3+3,0));
+  const qLbl='Q'+q+' '+yy, pQLbl='Q'+pQ+' '+pY;
+  const inQ=(d,s,e)=>d&&d>=s&&d<=e&&d<=asOf;
+
+  /* 1. audit plan completion: what the quarter planned, per site, against what ran */
+  const planRows=(data.audit_plan||[]).filter(p=>p.year===yy&&p.quarter===q);
+  const qAud=audits.filter(a=>inQ(a.audit_date,qStart,qEnd));
+  const pair=a=>String(a.site_id)+'|'+String(a.department_id);
+  const ranPairs=new Set(qAud.map(pair));
+  const planPairs=new Set(planRows.map(p=>String(p.site_id)+'|'+String(p.department_id)));
+  const planDone=planRows.filter(p=>ranPairs.has(String(p.site_id)+'|'+String(p.department_id)));
+  const extra=qAud.filter(a=>!planPairs.has(pair(a)));
+  const dueDates=[...new Set(planRows.map(p=>p.planned_date).filter(Boolean))].sort();
+  const planSites=[...new Set(planRows.map(p=>String(p.site_id)))];
+  const plan={
+    q:qLbl, planned:planRows.length, done:planDone.length, extra:extra.length,
+    due:dueDates.length===1?longDate(dueDates[0]):null, dueDates,
+    rows:planSites.map(id=>({site:siteName(id),
+      planned:planRows.filter(p=>String(p.site_id)===id).length,
+      done:planDone.filter(p=>String(p.site_id)===id).length})),
+    empty:!planRows.length,
+    line: !planRows.length
+      ? 'No audit plan is recorded for '+qLbl+', so planned against done cannot be measured.'
+      : (planDone.length===0
+          ? ('None of the '+plural(planRows.length,'audit')+' in the '+qLbl+' plan'+(dueDates.length===1?' dated '+longDate(dueDates[0]):'')
+             +' has run by '+longDate(asOf)+'; '+plural(qAud.length,'audit')+' ran outside the plan.')
+          : (planDone.length+' of the '+plural(planRows.length,'planned audit')+' ran by '+longDate(asOf)
+             +(extra.length?'; '+plural(extra.length,'audit')+' ran outside the plan.':'.')))
+  };
+
+  /* 2. quarter against quarter */
+  const mk=qAuds=>{ const fs=fsOf(new Set(qAuds.map(a=>a.id)));
+    return {audits:qAuds.length, points:fs.filter(f=>CONF.indexOf(f.result)>=0).length,
+      conf:scOf(fs), nc:fs.filter(f=>isNCres(f.result)).length,
+      carsClosed:cars.filter(c=>c.close_date&&inQ(c.close_date,qStart,qEnd)).length}; };
+  const cq=mk(qAud), pq=mk(audits.filter(a=>inQ(a.audit_date,pqStart,pqEnd)));
+  const qoq={cur:qLbl,prev:pQLbl,curV:cq,prevV:pq,
+    rows:[['Audits',cq.audits,pq.audits],['Audited points',cq.points,pq.points],
+      ['Conformity',fp(cq.conf),fp(pq.conf)],['Nonconformities',cq.nc,pq.nc],['CARs closed',cq.carsClosed,pq.carsClosed]],
+    empty:!cq.audits&&!pq.audits,
+    line: (!cq.audits&&!pq.audits) ? 'Neither '+qLbl+' nor '+pQLbl+' holds an audit, so there is nothing to compare.'
+      : !cq.audits ? (pQLbl+' ran '+plural(pq.audits,'audit')+' at '+fp(pq.conf)+'; '+qLbl+' had none by '+longDate(asOf)+'.')
+      : !pq.audits ? (qLbl+' is at '+fp(cq.conf)+' over '+plural(cq.points,'point')+'; '+pQLbl+' held no audit.')
+      : (qLbl+' is at '+fp(cq.conf)+' over '+plural(cq.points,'point')+', against '+fp(pq.conf)+' in '+pQLbl+'.')};
+
+  /* 3. departments ranked across the sites that audited them */
+  const mAud=audits.filter(a=>a.audit_date&&a.audit_date.slice(0,7)===month);
+  const depMap=new Map();
+  mAud.forEach(a=>{ const k=String(a.department_id); let r=depMap.get(k);
+    if(!r){ r={name:depName(a.department_id),sites:new Set(),items:0,conf:null,fs:[]}; depMap.set(k,r); }
+    r.sites.add(a.site_id); });
+  const depFs=new Map();
+  mAud.forEach(a=>{ const k=String(a.department_id); const fs=(depFs.get(k)||[]); 
+    findings.filter(f=>f.audit_id===a.id).forEach(f=>fs.push(f)); depFs.set(k,fs); });
+  const rankAll=[...depMap.entries()].map(([k,r])=>{ const fs=depFs.get(k)||[];
+    return {name:r.name,conf:scOf(fs),points:fs.filter(f=>CONF.indexOf(f.result)>=0).length,sites:r.sites.size}; })
+    .filter(r=>r.conf!=null).sort((a,b)=>b.conf-a.conf||b.points-a.points);
+  const rank={rows:rankAll.slice(0,10),hidden:Math.max(0,rankAll.length-10),empty:!rankAll.length,
+    line: !rankAll.length ? 'No department carried a scored point in '+pLabel(pKey(month+'-01'))+', so nothing can be ranked.'
+      : rankAll.length===1 ? (rankAll[0].name+' is the only department scored this month, at '+fp(rankAll[0].conf)+'.')
+      : (rankAll[0].name+' leads at '+fp(rankAll[0].conf)+'; '+rankAll[rankAll.length-1].name+' is lowest at '+fp(rankAll[rankAll.length-1].conf)+'.')};
+
+  /* 4. CAR closures month by month */
+  const mStart=pKey(month+'-01');
+  const months=[]; for(let i=5;i>=0;i--) months.push(mStart-i);
+  const closRows=months.map(k=>({k,label:pShort(k),
+    closed:cars.filter(c=>c.close_date&&pKey(c.close_date)===k&&c.close_date<=asOf).length,
+    raised:cars.filter(c=>c.date_raised&&pKey(c.date_raised)===k&&c.date_raised<=asOf).length}));
+  const closedNow=closRows[closRows.length-1].closed, raisedNow=closRows[closRows.length-1].raised;
+  const closedAll=closRows.reduce((a,b)=>a+b.closed,0);
+  const closure={rows:closRows,max:Math.max(1,...closRows.map(r=>Math.max(r.closed,r.raised))),
+    empty:!closedAll&&!closRows.some(r=>r.raised),
+    line: (!closedAll&&!closRows.some(r=>r.raised)) ? 'No CAR was raised or closed in the six months to '+pLabel(mStart)+'.'
+      : (plural(closedNow,'CAR')+' closed in '+pLabel(mStart)+' against '+raisedNow+' raised; '+closedAll+' closed over the six months shown.')};
+
+  /* 5. site against site */
+  const siteMap=new Map();
+  mAud.forEach(a=>{ const k=String(a.site_id); if(!siteMap.has(k)) siteMap.set(k,[]); });
+  const siteRows=[...siteMap.keys()].map(id=>{ const ids=new Set(mAud.filter(a=>String(a.site_id)===id).map(a=>a.id));
+    const fs=fsOf(ids); const open=cars.filter(c=>String(c.site_id)===id&&c.status==='open');
+    return {site:siteName(id),audits:ids.size,conf:scOf(fs),
+      points:fs.filter(f=>CONF.indexOf(f.result)>=0).length,
+      nc:fs.filter(f=>isNCres(f.result)).length,open:open.length}; }).sort((a,b)=>(b.conf==null?-1:b.conf)-(a.conf==null?-1:a.conf));
+  const siteC=siteRows.filter(r=>r.conf!=null);
+  const siteCmp={rows:siteRows,empty:!siteRows.length,
+    line: !siteRows.length ? 'No site was audited in '+pLabel(mStart)+', so there is nothing to compare.'
+      : siteC.length<2 ? (siteRows[0].site+' is the only site audited this month, at '+fp(siteRows[0].conf)+'.')
+      : (siteC[0].site+' leads at '+fp(siteC[0].conf)+'; '+siteC[siteC.length-1].site+' is lowest at '+fp(siteC[siteC.length-1].conf)+'.')};
+
+  /* 6. how long a CAR takes to close */
+  const done=cars.filter(c=>c.close_date&&c.date_raised&&c.close_date<=asOf);
+  const durs=done.map(c=>days(ymd(c.date_raised),ymd(c.close_date))).filter(x=>x>=0).sort((a,b)=>a-b);
+  const avg=durs.length?Math.round(durs.reduce((a,b)=>a+b,0)/durs.length*10)/10:null;
+  const med=durs.length?durs[Math.floor(durs.length/2)]:null;
+  const closeavg={n:durs.length,avg,med,fast:durs.length?durs[0]:null,slow:durs.length?durs[durs.length-1]:null,
+    empty:!durs.length,
+    line: !durs.length ? 'No CAR carries both a raised date and a close date, so closure time cannot be measured.'
+      : (plural(durs.length,'CAR')+' closed, taking '+avg+' days on average and '+med+' at the median'
+         +(durs.length>1?' (fastest '+durs[0]+', slowest '+durs[durs.length-1]+')':'')+'.')};
+
+  return {plan,qoq,rank,closure,sites:siteCmp,closeavg};
+}
+
+window.MonthlyReportModel={buildReport, analytics, SECTIONS, resolveSections, more, helpers:{dmy,longDate,dayMonth,pct,fp,words,joinList,MONTHS,MON_S,pShort,pLabel}};
 })();

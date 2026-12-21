@@ -279,6 +279,119 @@ function filterBar(){
   <label class="f">${t('to')}<select data-f="to"><option value="">—</option>${months.map(m=>`<option ${f.to===m?'selected':''}>${m}</option>`).join('')}</select></label>
   </div></div>`;
 }
+
+/* ================= sections: one selection drives the dashboard and both exports ================= */
+const REP_SEC_KEY='audit_rep_sections';
+function repSections(){
+  if(!S.repSections){
+    let saved=null; try{ saved=JSON.parse(localStorage.getItem(REP_SEC_KEY)||'null'); }catch(e){}
+    S.repSections=(saved&&typeof saved==='object')?saved:{};
+  }
+  return S.repSections;
+}
+function sectionOn(k){ return repSections()[k]!==false; }
+function saveSections(){ try{ localStorage.setItem(REP_SEC_KEY,JSON.stringify(repSections())); }catch(e){} }
+function setAllSections(on){
+  const s=repSections(); (window.MonthlyReportModel.SECTIONS||[]).forEach(x=>{ s[x.k]=!!on; });
+  saveSections(); render();
+}
+function sectionsPicker(){
+  const M=window.MonthlyReportModel; if(!M||!M.SECTIONS) return '';
+  const s=repSections();
+  const groups=['Pages','Analyses'];
+  const body=groups.map(g=>`<div class="sec-g"><div class="sec-gh">${g==='Pages'?'Pages':'Analyses'}</div>
+    <div class="sec-gl">${M.SECTIONS.filter(x=>x.group===g).map(x=>`<label class="sec-o"><input type="checkbox" data-sec="${x.k}" ${s[x.k]!==false?'checked':''}><span>${esc(x.label)}</span></label>`).join('')}</div></div>`).join('');
+  return `<div class="card sec-pick"><div class="spread" style="align-items:flex-start;gap:10px">
+      <div><h2 style="margin:0 0 2px">Sections</h2><p class="s" style="margin:0">Tick what this page shows and what the PDF and PowerPoint carry. Cover, summary and the closing read are always included.</p></div>
+      <div class="row" style="gap:6px"><button class="btn sec" data-a="secall">All</button><button class="btn sec" data-a="secnone">None</button></div>
+    </div><div class="sec-grid">${body}</div></div>`;
+}
+function secTable(key,m){
+  const th=(...c)=>'<tr>'+c.map((x,i)=>`<th${i?' class="num"':''}>${x}</th>`).join('')+'</tr>';
+  if(key==='res'){
+    if(!m.rows.length) return `<p class="s">No audit was recorded in ${esc(m.period.label)}.</p>`;
+    let body='',last='';
+    m.rows.forEach(r=>{ if(r.site!==last){ last=r.site; const v=m.by_site[r.site];
+      body+=`<tr class="grp"><td colspan="7">${esc(r.site)} — ${v.audits} audits, ${v.items} points, conformity ${v.conf==null?'—':v.conf+'%'}</td></tr>`; }
+      body+=`<tr><td>${esc(r.dept)}</td><td class="num">${r.items}</td><td class="num">${r.conforming}</td><td class="num">${r.minor}</td><td class="num">${r.major}</td><td class="num"><b>${r.conf==null?'—':r.conf+'%'}</b></td><td class="num">${esc(dmy2(r.date))}</td></tr>`; });
+    return `<table><thead>${th('Department','Points','Conforming','Minor','Major','Conformity','Audited')}</thead><tbody>${body}</tbody></table>`;
+  }
+  if(key==='maj'){
+    if(!m.majors.length) return `<p class="s">No major nonconformity was raised in ${esc(m.period.label)}.</p>`;
+    return `<table><thead>${th('Nonconformity','Department','CAR','Raised','Closed','Status')}</thead><tbody>`
+      +m.majors.map(f=>`<tr><td><b>${esc(f.point)}</b></td><td>${esc(f.dept)}</td><td>${esc(f.car_no)}</td><td class="num">${esc(dmy2(f.date))}</td><td class="num">${f.close_date?esc(dmy2(f.close_date)):'—'}</td><td>${f.status?`<span class="tag ${esc(f.status)}">${esc(f.status)}</span>`:'—'}</td></tr>`).join('')
+      +'</tbody></table>';
+  }
+  if(key==='min'){
+    if(!m.minors.length) return `<p class="s">No minor nonconformity was raised in ${esc(m.period.label)}.</p>`;
+    const shown=m.minors.slice(0,40);
+    return `<table><thead>${th('Nonconformity','Department','ISO ref','CAR','Due','Status')}</thead><tbody>`
+      +shown.map(f=>`<tr><td>${esc(f.point)}</td><td>${esc(f.dept)}</td><td class="num">${esc(f.iso)}</td><td>${esc(f.car_no)}</td><td class="num">${f.due?esc(dmy2(f.due)):'—'}</td><td>${f.status?`<span class="tag ${esc(f.status)}">${esc(f.status)}</span>`:'—'}</td></tr>`).join('')
+      +'</tbody></table>'+(m.minors.length>40?`<p class="s">${m.minors.length-40} more not shown here; the PDF lists them all.</p>`:'');
+  }
+  if(key==='cars'){
+    const c=m.cars;
+    const rows=[['Raised in '+m.period.label,c.raised],['Closed in '+m.period.label,c.closed],['Open at report date',c.open],
+      ['Open and major',c.open_major],['Open with a due date',c.with_due],['Overdue',c.with_due?c.overdue:'not measurable'],
+      ['Oldest open CAR',c.oldest_age==null?'—':c.oldest_age+' days'],['Median open CAR',c.median_age==null?'—':c.median_age+' days']];
+    const byDep=c.by_dep.slice(0,8).map(d=>`<tr><td>${esc(d[0])}</td><td class="num">${d[1].n}</td><td class="num">${d[1].oldest} days</td></tr>`).join('');
+    return `<div class="two"><div><table><tbody>${rows.map(r=>`<tr><td>${esc(r[0])}</td><td class="num"><b>${esc(r[1])}</b></td></tr>`).join('')}</tbody></table></div>
+      <div>${byDep?`<table><thead>${th('Department','Open','Oldest')}</thead><tbody>${byDep}</tbody></table>`:''}</div></div>`;
+  }
+  if(key==='cmp'){
+    const pm=m.prev_month, pq=m.prev_quarter, t=m.totals;
+    const row=(l,a,it,mi,ma,cf)=>`<tr><td>${esc(l)}</td><td class="num">${a}</td><td class="num">${it}</td><td class="num">${mi}</td><td class="num">${ma}</td><td class="num"><b>${cf==null?'—':cf+'%'}</b></td></tr>`;
+    return `<table><thead>${th('Period','Audits','Points','Minor','Major','Conformity')}</thead><tbody>`
+      +row(m.period.label,m.audits_count,t.items,t.minor,t.major,t.conf)
+      +row(pm.label,pm.audits,pm.items,pm.minor,pm.major,pm.conf)
+      +row(pq.label,pq.audits,pq.items,pq.minor,pq.major,pq.conf)+'</tbody></table>';
+  }
+  return '';
+}
+function monthLabel(k){ const p=String(k).split('-'); return (MON[+p[1]-1]||'')+' '+p[0]; }
+function dmy2(s){ if(!s) return '—'; const p=String(s).slice(0,10).split('-'); return p[2]+' '+MON[+p[1]-1]+' '+p[0]; }
+function dashMonths(){ return [...new Set(D().audits.map(a=>monthKey(a.audit_date)))].sort(); }
+function dashMonthCur(){ const ms=dashMonths(); if(S.dashMonth&&ms.indexOf(S.dashMonth)>=0) return S.dashMonth;
+  return ms.length?ms[ms.length-1]:monthKey(today()); }
+function dashData(){
+  const f=S.filters||{}, d=D();
+  if(!f.site&&!f.dep) return d;
+  const aud=d.audits.filter(a=>(!f.site||a.site_id==f.site)&&(!f.dep||a.department_id==f.dep));
+  const ids=new Set(aud.map(a=>a.id));
+  return Object.assign({},d,{audits:aud,findings:d.findings.filter(x=>ids.has(x.audit_id)),
+    cars:d.cars.filter(c=>(!f.site||c.site_id==f.site)&&(!f.dep||c.department_id==f.dep))});
+}
+function dashView2(){
+  const M=window.MonthlyReportModel, P=window.MonthlyReportPrint;
+  const month=dashMonthCur(), asOf=today(), target=S.target||85;
+  const m=M.buildReport(dashData(),month,asOf,target,{sections:repSections()});
+  const t=m.totals, c=m.cars;
+  const ms=dashMonths(); const cur=month;
+  const per=`<label class="f">Period<select id="dashMonth">${ms.map(k=>`<option value="${k}"${k===cur?' selected':''}>${esc(monthLabel(k))}</option>`).join('')}</select></label>`;
+  const head=`<div class="card"><div class="row" style="align-items:flex-end;flex-wrap:wrap;gap:12px">
+      ${per}
+      <label class="f">Site<select data-f="site"><option value="">All sites</option>${scopedSites().map(s=>`<option value="${s.id}"${String(S.filters.site)===String(s.id)?' selected':''}>${esc(s.name)}</option>`).join('')}</select></label>
+      <label class="f">Department<select data-f="dep"><option value="">All departments</option>${scopedDeps().map(d=>`<option value="${d.id}"${String(S.filters.dep)===String(d.id)?' selected':''}>${esc(d.name)}</option>`).join('')}</select></label>
+      <label class="f">Target<input data-a="target" type="number" min="0" max="100" value="${target}" style="width:80px"></label>
+      <span class="s" style="margin-left:auto">as of ${esc(dmy2(asOf))}</span>
+    </div></div>`;
+  const tile2=(v,l,sub,cls)=>`<div class="kt${cls?' '+cls:''}"><div class="kt-l">${esc(l)}</div><div class="kt-v">${v}</div><div class="kt-f"><span class="kd flat">${esc(sub||'')}</span></div></div>`;
+  const kpis=`<div class="kts">
+    ${tile2(m.audits_count,'Audits completed','in '+m.period.label)}
+    ${tile2(t.items,'Audited points',t.conforming+' conforming')}
+    ${tile2(t.conf==null?'—':t.conf+'<small>%</small>','Conformity','target '+Math.round(target)+'%')}
+    ${tile2(t.major,'Major nonconformities',t.minor+' minor')}
+    ${tile2(c.open,'Open CARs',c.with_due?(c.overdue+' overdue'):'no due dates')}
+    ${tile2(c.closed,'CARs closed','in '+m.period.label)}
+  </div>`;
+  const sel=M.SECTIONS.filter(x=>sectionOn(x.k));
+  const cards=sel.map(x=>x.group==='Analyses'
+    ? `<div class="sec-wrap rep-scope" id="sec-${x.k}">${P.panelFor(x.k,m)}</div>`
+    : `<div class="card sec-tbl" id="sec-${x.k}"><h2>${esc(x.label)}</h2>${secTable(x.k,m)}</div>`).join('');
+  return layout(`<div class="spread"><h1>Audit performance</h1><span class="s">${esc(m.period.label)} · ${sel.length} of ${M.SECTIONS.length} sections on</span></div>
+    ${head}${kpis}${sectionsPicker()}<div class="sec-list">${cards}</div>`);
+}
+
 /* ---------------- analytics dashboard ---------------- */
 const Q_OF = iso => { const s=String(iso||''); if(!/^\d{4}-\d{2}/.test(s)) return null; return (+s.slice(0,4))*4 + Math.floor((+s.slice(5,7)-1)/3); };
 const Q_LBL = q => `${Math.floor(q/4)} Q${(q%4)+1}`;
@@ -767,7 +880,7 @@ function currentReportMonth(){
   return (withData[0]||ms[0]).k;
 }
 function reportModel(){
-  return window.MonthlyReportModel.buildReport(D(), currentReportMonth(), today(), S.target);
+  return window.MonthlyReportModel.buildReport(D(), currentReportMonth(), today(), S.target, {sections:repSections()});
 }
 function monthlyReportCard(){
   if(!window.MonthlyReportModel||!window.MonthlyReportPrint) return '';
@@ -1326,7 +1439,7 @@ function view(){
     case 'ceo': return ceoView();
     case 'doc': if(b==='master'){ if(S.docs==null){ DB.docsLoad().then(r=>{S.docs=r;render();}).catch(e=>{S.docs={docs:[],vers:[]};render();}); return layout(`<div class="empty">…</div>`); } return docMaster(+c); } return b==='car'?docCar(c):b==='audit'?docAudit(c):docNc(+c);
     case 'admin': return role()==='owner'?adminView():dashView();
-    default: return dashView();
+    default: return dashView2();
   }
 }
 function autosizePv(){ document.querySelectorAll('textarea.pv').forEach(t=>{ t.style.height='auto'; t.style.height=(t.scrollHeight+2)+'px'; }); }
@@ -1410,6 +1523,8 @@ document.addEventListener('click',async e=>{
   else if(a==='logout'){ await DB.signOut(); S.docs=null; S.user=null; S.profile=null; S.data=null; render(); }
   else if(a==='authmode'){ S.authMode=S.authMode==='in'?'up':'in'; S.err=''; render(); }
   else if(a==='print'){ window.print(); }
+  else if(a==='secall'){ setAllSections(true); }
+  else if(a==='secnone'){ setAllSections(false); }
   else if(a==='reppdf'){ try{ window.MonthlyReportPrint.printReport(reportModel()); }catch(er){ S.err=er.message; render(); } }
   else if(a==='reppptx'){ try{ toast('Building the PowerPoint…'); await window.MonthlyReportPptx.download(reportModel()); }catch(er){ S.err=er.message||'The PowerPoint could not be built.'; render(); } }
   else if(a==='printdoc'){ const id=+el.dataset.id; try{ const p=collectCar(); if(!RO_MODE&&p&&Object.keys(p).length) await DB.update('cars',id,p); await reload(); }catch(er){ S.err=er.message; render(); return; }
@@ -1498,6 +1613,8 @@ document.addEventListener('change',e=>{
   const el=e.target;
   if(el.id==='demoRole'){ DB.switchRole(el.value); return; }
   if(el.id==='repMonth'){ S.repMonth=el.value; render(); return; }
+  if(el.id==='dashMonth'){ S.dashMonth=el.value; render(); return; }
+  if(el.dataset.sec){ const sc=repSections(); sc[el.dataset.sec]=!!el.checked; saveSections(); render(); return; }
   if(el.dataset.pq){ S.planQ=+el.value; render(); return; }
   if(el.dataset.pps){ const [sid,did,y,m]=el.dataset.pps.split('|').map(Number); const nx=el.value; (async()=>{ try{ const rec=(D().process_plan||[]).find(r=>r.site_id===sid&&r.department_id===did&&r.year===y&&r.month===m); if(rec&&!nx) await DB.remove('process_plan',rec.id); else if(rec) await DB.update('process_plan',rec.id,{status:nx}); else if(nx) await DB.insert('process_plan',{site_id:sid,department_id:did,year:y,month:m,status:nx}); await reload(); S.err=''; }catch(er){S.err=er.message;} render(); })(); return; }
   if(el.dataset.py){ S.planYear=+el.value; render(); return; }

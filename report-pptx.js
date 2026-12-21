@@ -470,24 +470,127 @@ function analysisBacklog(pptx,m,n){
 }
 
 /* ---------- build ---------- */
+
+/* ---------- the six sections that need the quarter and the whole history ---------- */
+function analysisPlan(pptx,m,n){
+  const s=pptx.addSlide(), p=m.more.plan;
+  header(s,m,'Analysis','Audit plan completion','What the '+p.q+' plan asked for, against what actually ran.');
+  panelTitle(s,L,1.72,7.4,'Planned against done','per site, '+p.q,p.done+' of '+p.planned);
+  if(p.empty){ text(s,p.line,{x:L,y:2.30,w:11.6,h:0.5,size:11,color:C.ink}); }
+  else{
+    table(s,[['Site',4.4],['Planned',1.8,'right'],['Ran',1.8,'right'],['Not run',1.8,'right']],
+      p.rows.map(r=>[r.site,String(r.planned),String(r.done),String(r.planned-r.done)]),{y:2.10,rowH:0.34,size:11});
+    text(s,(p.due?'Plan dated '+p.due+'. ':'')+'Audits that ran outside the plan: '+p.extra+'.',{x:L,y:4.6,w:11.6,h:0.4,size:10,color:C.mut});
+  }
+  text(s,p.line,{x:L,y:5.35,w:11.6,h:0.6,size:12,color:C.ink,line:1.25});
+  footer(s,m,n);
+}
+function analysisQoq(pptx,m,n){
+  const s=pptx.addSlide(), q=m.more.qoq;
+  header(s,m,'Analysis','Quarter against quarter','The quarter this month sits in, against the one before it.');
+  panelTitle(s,L,1.72,11.6,'The same measures, two quarters',q.cur+' against '+q.prev,'');
+  if(q.empty){ text(s,q.line,{x:L,y:2.30,w:11.6,h:0.5,size:11,color:C.ink}); }
+  else{
+    table(s,[['Measure',5.0],[q.cur,3.0,'right'],[q.prev,3.0,'right']],
+      q.rows.map(r=>[r[0],String(r[1]),String(r[2])]),{y:2.10,rowH:0.38,size:11.5});
+  }
+  text(s,q.line,{x:L,y:5.30,w:11.6,h:0.6,size:12,color:C.ink,line:1.25});
+  footer(s,m,n);
+}
+function analysisRank(pptx,m,n){
+  const s=pptx.addSlide(), r=m.more.rank;
+  header(s,m,'Analysis','Department ranking across sites','Conformity per department this month, highest first.');
+  panelTitle(s,L,1.72,11.6,'Ranked by conformity','the same measure as the matrix',r.rows.length+' ranked');
+  if(r.empty){ text(s,r.line,{x:L,y:2.30,w:11.6,h:0.5,size:11,color:C.ink}); }
+  else{
+    const x0=L, xb=L+3.5, bw=5.2, y0=2.12, step=0.42;
+    r.rows.slice(0,10).forEach((row,i)=>{
+      const y=y0+i*step;
+      text(s,row.name,{x:x0,y:y,w:3.4,h:0.3,size:10,color:C.ink});
+      rect(s,xb,y+0.07,bw,0.18,'EEF3F4');
+      rect(s,xb,y+0.07,Math.max(0.04,bw*(row.conf||0)/100),0.18,row.conf>=85?'1F9D62':row.conf>=75?'5CB87F':row.conf>=65?'E8B83B':row.conf>=55?'E08A3C':'D64545');
+      text(s,row.conf==null?'—':row.conf.toFixed(1)+'%',{x:xb+bw+0.12,y:y,w:1.0,h:0.3,size:10,bold:true,color:C.ink});
+      text(s,row.points+' pts · '+row.sites+(row.sites===1?' site':' sites'),{x:xb+bw+1.15,y:y,w:2.6,h:0.3,size:9,color:C.mut});
+    });
+  }
+  text(s,r.line,{x:L,y:6.10,w:11.6,h:0.5,size:11,color:C.ink,line:1.2});
+  footer(s,m,n);
+}
+function analysisClosure(pptx,m,n){
+  const s=pptx.addSlide(), c=m.more.closure;
+  header(s,m,'Analysis','CAR closures over time','Corrective actions raised and closed, month by month.');
+  panelTitle(s,L,1.72,11.6,'Raised and closed','six months to '+m.period.label,'');
+  if(c.empty){ text(s,c.line,{x:L,y:2.30,w:11.6,h:0.5,size:11,color:C.ink}); }
+  else{
+    const x0=L+0.6, w=10.4, h=2.9, y0=2.15, n2=c.rows.length, bw=w/n2;
+    c.rows.forEach((row,i)=>{
+      const x=x0+i*bw, wr=(bw-0.5)*0.42;
+      const hr=row.raised/c.max*h, hc=row.closed/c.max*h;
+      rect(s,x+0.1,y0+h-hr,wr,hr,'B97A08');
+      rect(s,x+0.16+wr,y0+h-hc,wr,hc,'1F7A55');
+      text(s,String(row.raised),{x:x+0.05,y:y0+h-hr-0.3,w:wr+0.1,h:0.26,size:8.5,align:'center',color:C.mut});
+      text(s,String(row.closed),{x:x+0.16+wr,y:y0+h-hc-0.3,w:wr+0.1,h:0.26,size:8.5,align:'center',color:C.mut});
+      text(s,row.label,{x:x,y:y0+h+0.06,w:bw,h:0.26,size:9,align:'center',color:C.mut});
+    });
+    rect(s,x0,y0+h,w,0.012,'DFE6E9');
+    rect(s,L,5.35,0.12,0.12,'B97A08'); text(s,'Raised',{x:L+0.2,y:5.31,w:1.2,h:0.24,size:9,color:C.mut});
+    rect(s,L+1.6,5.35,0.12,0.12,'1F7A55'); text(s,'Closed',{x:L+1.8,y:5.31,w:1.2,h:0.24,size:9,color:C.mut});
+  }
+  text(s,c.line,{x:L,y:5.70,w:11.6,h:0.6,size:11,color:C.ink,line:1.2});
+  footer(s,m,n);
+}
+function analysisSites(pptx,m,n){
+  const s=pptx.addSlide(), v=m.more.sites;
+  header(s,m,'Analysis','Site against site','Every site audited this month, side by side.');
+  panelTitle(s,L,1.72,11.6,'Conformity, volume and backlog','',v.rows.length+(v.rows.length===1?' site':' sites'));
+  if(v.empty){ text(s,v.line,{x:L,y:2.30,w:11.6,h:0.5,size:11,color:C.ink}); }
+  else{
+    table(s,[['Site',4.0],['Audits',1.5,'right'],['Points',1.5,'right'],['Conformity',2.0,'right'],['NCs',1.5,'right'],['Open CARs',2.0,'right']],
+      v.rows.map(r=>[r.site,String(r.audits),String(r.points),r.conf==null?'—':r.conf.toFixed(1)+'%',String(r.nc),String(r.open)]),
+      {y:2.10,rowH:0.40,size:11.5});
+  }
+  text(s,v.line,{x:L,y:5.40,w:11.6,h:0.6,size:12,color:C.ink,line:1.25});
+  footer(s,m,n);
+}
+function analysisCloseavg(pptx,m,n){
+  const s=pptx.addSlide(), c=m.more.closeavg;
+  header(s,m,'Analysis','Average time to close a CAR','From the day it was raised to the day it closed.');
+  panelTitle(s,L,1.72,11.6,'Days to close','measured on closed corrective actions','');
+  if(c.empty){ text(s,c.line,{x:L,y:2.30,w:11.6,h:0.5,size:11,color:C.ink}); }
+  else{
+    text(s,String(c.avg),{x:L,y:2.10,w:3.0,h:1.2,size:64,bold:true,color:C.deep});
+    text(s,'days on average',{x:L,y:3.30,w:3.4,h:0.3,size:11,color:C.mut});
+    table(s,[['Measure',3.6],['Days',1.6,'right']],
+      [['Median',String(c.med)],['Fastest',String(c.fast)],['Slowest',String(c.slow)],['Closed CARs measured',String(c.n)]],
+      {y:2.20,rowH:0.40,size:11.5,colX:5.6});
+  }
+  text(s,c.line,{x:L,y:5.30,w:11.6,h:0.6,size:12,color:C.ink,line:1.25});
+  footer(s,m,n);
+}
+
 function build(m){
   const pptx=newDeck();
+  const sel=m.sections||{};
   let n=1;
   cover(pptx,m); n++;
   summary(pptx,m,n); n++;
-  analysisTrend(pptx,m,n); n++;
-  analysisMatrix(pptx,m,n); n++;
-  analysisBacklog(pptx,m,n); n++;
-  departments(pptx,m,n); n++;
-  majors(pptx,m,n); n++;
-  const mn=m.minors.length?Math.ceil(m.minors.length/21):1;
-  minors(pptx,m,n); n+=mn;
-  cars(pptx,m,n); n++;
-  comparison(pptx,m,n); n++;
+  if(sel.trend||sel.split){ analysisTrend(pptx,m,n); n++; }
+  if(sel.matrix||sel.movement){ analysisMatrix(pptx,m,n); n++; }
+  if(sel.ageing||sel.bydept||sel.repeats){ analysisBacklog(pptx,m,n); n++; }
+  if(sel.plan){ analysisPlan(pptx,m,n); n++; }
+  if(sel.qoq){ analysisQoq(pptx,m,n); n++; }
+  if(sel.rank){ analysisRank(pptx,m,n); n++; }
+  if(sel.closure){ analysisClosure(pptx,m,n); n++; }
+  if(sel.sites){ analysisSites(pptx,m,n); n++; }
+  if(sel.closeavg){ analysisCloseavg(pptx,m,n); n++; }
+  if(sel.res){ departments(pptx,m,n); n++; }
+  if(sel.maj){ majors(pptx,m,n); n++; }
+  if(sel.min){ const mn=m.minors.length?Math.ceil(m.minors.length/21):1; minors(pptx,m,n); n+=mn; }
+  if(sel.cars){ cars(pptx,m,n); n++; }
+  if(sel.cmp){ comparison(pptx,m,n); n++; }
   read(pptx,m,n);
   return pptx;
 }
-
 function fileName(m){ return 'monthly-audit-report-'+m.period.key+'.pptx'; }
 
 async function download(m){
