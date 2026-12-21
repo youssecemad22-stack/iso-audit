@@ -1247,7 +1247,7 @@ function docDetail(id){
 function docMaster(fname){
   const def=docFolderDefs().filter(f=>f.name===String(fname||''))[0]||docFolderPick();
   if(!def) return layout(`<div class="empty">${t('none')}</div>`);
-  const s=docSites().filter(x=>String(x.name).toLowerCase()===String(def.name).toLowerCase())[0]||{name:def.name};
+  const s=docSites().filter(x=>String(x.name).toLowerCase()===String(def.name).toLowerCase())[0]||{name:def.name,logo:RAYA};
   const ds=(S.docs?S.docs.docs:[]).filter(d=>docFolderOf(d).name===def.name).sort((a,b)=>String(a.code).localeCompare(String(b.code)));
   const pages=[]; for(let i=0;i<Math.max(ds.length,1);i+=18) pages.push(ds.slice(i,i+18));
   const html=pages.map((pg,pi)=>`<div class="paper port">${hdrDoc('Master List of Documents - ('+def.name+')',s)}<table><thead><tr><th style="width:20%">Code</th><th>Title</th><th style="width:12%">Type</th><th style="width:8%">Version</th><th style="width:14%">Effective date</th><th style="width:14%">Next review</th></tr></thead><tbody>${pg.map(d=>{const v=curVer(d.id); return `<tr style="height:30px"><td class="v">${esc(d.code)}</td><td class="v">${esc(d.title)}</td><td class="v">${DOC_TYPES[d.doc_type]||''}</td><td class="v" style="text-align:center">${v?esc(v.version):''}</td><td class="v">${v?fmt(v.effective_date):''}</td><td class="v">${fmt(d.review_date)}</td></tr>`;}).join('')}</tbody></table><div class="ftr pf"><span>${esc(def.name)} - ${ds.length} document${ds.length===1?'':'s'}</span><span>Printed: ${fmt(today())}</span><span style="text-align:right">Page ${pi+1} of ${pages.length}</span></div></div>`).join('');
