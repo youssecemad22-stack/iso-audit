@@ -8,7 +8,7 @@
 
 :root{
   --ink:#101f26; --ink2:#3d5259; --mut:#6b7f86; --line:#e6edef; --bg:#f6f9fa; --card:#fff;
-  --deep:#0f3d4c; --acc:#14a38b; --risk:#c0392b;
+  --deep:#0f3d4c; --acc:#14a38b; --risk:#c0392b; --amb:#b97a08;
   --hair:#e6edef; --track:#eef3f4;
 }
 
@@ -178,6 +178,37 @@
 #rep-print .read p:last-child{margin-bottom:0}
 #rep-print .note{background:#f7fafb;border:1px solid #e2e9eb;border-radius:2mm;padding:2.8mm 3.2mm;font-size:8pt;color:var(--ink2);line-height:1.5}
 #rep-print .tag{display:inline;font-size:7.2pt;font-weight:500;color:var(--ink2);background:none;padding:0;border:0;text-transform:none;letter-spacing:0}
+
+/* ---- the nonconformity register, printed: one card per department, two across ---- */
+#rep-print .nc-grid{display:flex;flex-direction:column;gap:4mm}
+#rep-print .nc-card{border:0.25mm solid var(--line);border-radius:2.6mm;padding:3.4mm 3.8mm 0.6mm;break-inside:avoid}
+#rep-print .nc-h{display:flex;align-items:flex-start;justify-content:space-between;gap:3mm;padding-bottom:2.2mm;
+  border-bottom:0.2mm solid var(--hair)}
+#rep-print .nc-dep{margin:0;font-size:10.2pt;font-weight:600;line-height:1.2;letter-spacing:-.01em;color:var(--ink)}
+#rep-print .nc-site{display:block;margin-top:0.7mm;font-size:6.8pt;color:var(--mut)}
+#rep-print .nc-figs{display:flex;gap:3.6mm;flex:0 0 auto}
+#rep-print .nc-cnt{display:flex;flex-direction:column;align-items:flex-end;line-height:1}
+#rep-print .nc-cnt b{font-size:12pt;font-weight:600;color:var(--ink)}
+#rep-print .nc-cnt i{font-style:normal;font-size:6.2pt;color:var(--mut);margin-top:0.9mm}
+#rep-print .nc-cnt.on b{color:var(--amb)}
+#rep-print .nc-list{list-style:none;margin:0;padding:0}
+#rep-print .nc-r{position:relative;display:flex;align-items:baseline;gap:4mm;padding:2.2mm 1.5mm 2.2mm 0;border-bottom:0.2mm solid var(--hair)}
+#rep-print .nc-rl{flex:1 1 auto;min-width:0}
+#rep-print .nc-rt{flex:0 0 72mm;display:flex;align-items:center;justify-content:flex-end;gap:2mm}
+#rep-print .nc-r:last-child{border-bottom:0}
+#rep-print .nc-r.maj{padding-left:2.8mm}
+#rep-print .nc-r.maj:before{content:'';position:absolute;left:0;top:2.4mm;bottom:2.4mm;width:0.7mm;border-radius:0.4mm;background:var(--amb)}
+#rep-print .nc-badge{display:inline-block;margin:0 1.6mm 0 0;padding:0.35mm 1.5mm 0.5mm;vertical-align:.15mm;border-radius:2mm;background:var(--amb);
+  color:#fff;font-size:5.9pt;font-weight:600;letter-spacing:.07em;text-transform:uppercase}
+#rep-print .nc-pt{margin:0;font-size:8.3pt;line-height:1.32;color:var(--ink)}
+#rep-print .nc-r.maj .nc-pt{font-weight:500}
+#rep-print .nc-act{margin:1mm 0 0;font-size:7pt;line-height:1.3;color:var(--ink2)}
+#rep-print .nc-meta{margin:0;font-size:6.6pt;color:var(--mut);display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:0.5mm 1.2mm}
+#rep-print .nc-mi+.nc-mi:before{content:'·';margin-right:1.1mm;color:#c9d6da}
+#rep-print .pill{display:inline-flex;align-items:center;gap:1mm;padding:0.3mm 1.6mm 0.45mm;border-radius:2mm;font-size:6.4pt;
+  font-weight:500;background:#f1f5f6;color:var(--mut)}
+#rep-print .pill.open{background:#e7f5f1;color:#0d6b58}
+#rep-print .pill.open:before{content:'';width:1.1mm;height:1.1mm;border-radius:50%;background:var(--acc)}
 #rep-print .bar{position:relative;height:2mm;border-radius:99px;background:var(--track);min-width:14mm;overflow:hidden}
 #rep-print .bar i{position:absolute;inset:0 auto 0 0;background:var(--acc);display:block;border-radius:99px}
 #rep-print .two{display:grid;grid-template-columns:1fr 1fr;gap:6mm}
@@ -253,6 +284,39 @@
 .rep-ui thead th{padding-right:20px}
 .rep-ui tbody td{padding-right:20px}
 .rep-ui .qt .mono{padding-left:20px}
+
+/* ---- the nonconformity register: one card per department ----
+   This is the one place the reader scans many short items, so the row spacing and the
+   figures in the card header carry the design; borders do the least work. */
+.rep-ui .nc-grid{column-count:2;column-gap:22px;margin-top:4px}
+.rep-ui .nc-grid>.nc-card{display:inline-block;width:100%;vertical-align:top;margin:0 0 22px}
+.rep-ui .nc-card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:20px 22px 6px;min-width:0}
+.rep-ui .nc-h{display:flex;align-items:flex-start;justify-content:space-between;gap:18px;padding:0 0 14px;border-bottom:1px solid var(--hair)}
+.rep-ui .nc-dep{margin:0;font-size:19px;font-weight:600;line-height:1.25;color:var(--ink);letter-spacing:-.01em}
+.rep-ui .nc-site{display:block;margin-top:2px;font-size:13px;color:var(--mut)}
+.rep-ui .nc-figs{display:flex;gap:20px;flex:0 0 auto}
+.rep-ui .nc-cnt{display:flex;flex-direction:column;align-items:flex-end;line-height:1.05}
+.rep-ui .nc-cnt b{font-size:24px;font-weight:600;color:var(--ink);font-variant-numeric:tabular-nums}
+.rep-ui .nc-cnt i{font-style:normal;font-size:12px;color:var(--mut);margin-top:3px}
+.rep-ui .nc-cnt.on b{color:var(--amb)}
+.rep-ui .nc-list{list-style:none;margin:0;padding:0}
+.rep-ui .nc-r{position:relative;padding:15px 0;border-bottom:1px solid var(--hair)}
+.rep-ui .nc-r:last-child{border-bottom:0}
+.rep-ui .nc-r.maj{padding-left:15px}
+.rep-ui .nc-r.maj:before{content:'';position:absolute;left:0;top:16px;bottom:16px;width:3px;border-radius:2px;background:var(--amb)}
+.rep-ui .nc-badge{display:inline-block;margin:0 0 7px;padding:2px 8px 3px;border-radius:999px;background:var(--amb);color:#fff;
+  font-size:11px;font-weight:600;letter-spacing:.07em;text-transform:uppercase}
+.rep-ui .nc-pt{margin:0;font-size:15px;line-height:1.45;color:var(--ink)}
+.rep-ui .nc-r.maj .nc-pt{font-weight:500}
+.rep-ui .nc-meta{margin:7px 0 0;font-size:13px;color:var(--mut);display:flex;align-items:baseline;gap:10px;
+  font-variant-numeric:tabular-nums}
+.rep-ui .nc-mt{display:flex;flex-wrap:wrap;align-items:center;gap:7px;min-width:0}
+.rep-ui .nc-mi+.nc-mi:before{content:'·';margin-right:7px;color:#c9d6da}
+.rep-ui .pill{display:inline-flex;align-items:center;gap:6px;padding:2px 9px 3px;border-radius:999px;font-size:12px;
+  font-weight:500;background:#f1f5f6;color:var(--mut)}
+.rep-ui .pill.open{background:#e7f5f1;color:#0d6b58}
+.rep-ui .pill.open:before{content:'';width:6px;height:6px;border-radius:50%;background:var(--acc)}
+.rep-ui .nc-meta .pill{margin-left:auto;flex:0 0 auto;align-self:center}
 .rep-ui .qt th.num{min-width:104px;padding-left:18px}
 .rep-ui .qt td.num{min-width:104px;padding-left:18px}
 
@@ -288,6 +352,17 @@
   .rep-ui .fld{flex:1 1 42%}
   .rep-ui .pg-h{gap:14px}
   .rep-ui .qt .pt{min-width:190px}
+  .rep-ui .nc-grid{column-count:1}
+  .rep-ui .nc-card{padding:16px 16px 4px;border-radius:12px}
+  .rep-ui .nc-h{gap:12px;padding-bottom:12px}
+  .rep-ui .nc-dep{font-size:17px}
+  .rep-ui .nc-cnt b{font-size:20px}
+  .rep-ui .nc-r{padding:14px 0}
+  .rep-ui .nc-meta{flex-wrap:wrap;gap:6px 10px}
+  .rep-ui .nc-mt{gap:3px 12px}
+  .rep-ui .nc-mi{white-space:nowrap}
+  .rep-ui .nc-mi+.nc-mi:before{content:none}
+  .rep-ui .nc-meta .pill{margin-left:0}
   .rep-ui .an-row .age{display:none}
 }
 @media (max-width:520px){

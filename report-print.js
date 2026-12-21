@@ -95,70 +95,54 @@ function departments(m){
     'Conformity is conforming points divided by all audited points. A point that failed is either minor or major; nothing is left out.',inner);
 }
 
-/* ---------- 4. majors ---------- */
-function majors(m){
-  if(!m.majors.length){
-    return page(m,4,'Nonconformities','Major nonconformities',
-      'A major nonconformity is a failure that stops the process from controlling what it is meant to control.',
-      '<div class="note">No major nonconformity was raised in '+esc(m.period.label)+'. '+(m.minors.length?('The '+m.minors.length+' minor findings raised in the month are listed on the pages that follow.'):'No finding of either class was recorded.')+'</div>');
-  }
-  const rows=m.majors.map((f,i)=>'<tr><td class="num" style="width:7mm">'+(i+1)+'</td>'
-    +'<td><b>'+esc(f.point)+'</b></td><td>'+esc(f.dept)+'</td><td class="num" style="width:14mm">'+esc(f.iso)+'</td>'
-    +'<td style="width:24mm">'+esc(f.car_no)+'</td><td class="num" style="width:16mm">'+esc(dmy(f.date).slice(0,6))+'</td>'
-    +'<td class="num" style="width:16mm">'+(f.close_date?esc(dmy(f.close_date).slice(0,6)):'—')+'</td>'
-    +'<td class="num" style="width:14mm">'+(f.status?'<span class="tag '+esc(f.status)+'">'+esc(f.status)+'</span>':'—')+'</td></tr>').join('');
-  const act=m.majors.map((f,i)=>'<p><b>'+(i+1)+'.</b> '+esc(f.action||'No corrective action recorded.')+'</p>').join('');
-  const closed=m.majors.filter(f=>f.close_date);
-  const line=closed.length
-    ? closed.length+' of '+m.majors.length+' majors were closed on '+H.joinList([...new Set(closed.map(f=>dmy(f.close_date)))],' and ')+', inside the corrective action window.'
-    : 'None of the majors raised in '+m.period.label+' has been closed yet.';
-  return page(m,4,'Nonconformities','Major nonconformities',
-    'Every major raised in the month, the corrective action recorded against it, and where it stands.',
-    '<table><thead><tr><th class="num">#</th><th>Nonconformity</th><th>Department</th><th class="num">ISO ref</th><th>CAR</th><th class="num">Raised</th><th class="num">Closed</th><th class="num">Status</th></tr></thead><tbody>'+rows+'</tbody></table>'
-    +'<h2 style="margin-top:6mm">Corrective action recorded</h2><div class="read">'+act+'</div>'
-    +'<div class="note" style="margin-top:4mm">'+esc(line)+'</div>');
+/* ---------- 4. the nonconformity register: one card per department ----------
+   The majors are not a page of their own. Each department is a card carrying its counts,
+   its majors first and marked, so the reader sees the size of the problem before the rows. */
+function ncCard(g){
+  const rows=g.rows.map(f=>{
+    const meta=[f.iso?'ISO '+esc(f.iso):'',esc(f.car_no),f.due?'due '+esc(dmy(f.due)):'']
+      .filter(Boolean).map(x=>'<span class="nc-mi">'+x+'</span>').join('');
+    return '<li class="nc-r'+(f.sev==='major'?' maj':'')+'">'
+      +'<div class="nc-rl">'+(f.sev==='major'?'<span class="nc-badge">Major</span>':'')
+      +'<p class="nc-pt">'+esc(f.point)+'</p>'
+      +(f.sev==='major'&&f.action?'<p class="nc-act">'+esc(f.action)+'</p>':'')+'</div>'
+      +'<div class="nc-rt"><span class="nc-meta">'+meta+'</span>'
+      +(f.status?'<span class="pill '+esc(f.status)+'">'+esc(f.status)+'</span>':'')+'</div></li>';
+  }).join('');
+  return '<article class="nc-card'+(g.major.length?' has-maj':'')+'">'
+    +'<header class="nc-h"><div class="nc-hl"><h4 class="nc-dep">'+esc(g.dept)+'</h4>'
+    +'<span class="nc-site">'+esc(g.site)+'</span></div>'
+    +'<div class="nc-figs"><span class="nc-cnt'+(g.major.length?' on':'')+'"><b>'+g.major.length+'</b><i>major</i></span>'
+    +'<span class="nc-cnt"><b>'+g.minor.length+'</b><i>minor</i></span></div></header>'
+    +'<ul class="nc-list">'+rows+'</ul></article>';
 }
-
-/* ---------- 5-7. minors ---------- */
-function minors(m){
-  const per=18, out=[];
-  const items=m.minors;
-  if(!items.length){
-    return [page(m,5,'Nonconformities','Minor nonconformities',
-      'Every failed point is recorded as a finding and carries a CAR.',
-      '<div class="note">No minor nonconformity was raised in '+esc(m.period.label)+'.</div>')];
+function nonconformities(m){
+  if(!m.nc_total){
+    return [page(m,0,'Nonconformities','Nonconformities',
+      'Every failed point is recorded as a finding and carries a corrective action request.',
+      '<div class="note">No nonconformity was raised in '+esc(m.period.label)+'.</div>')];
   }
-  const keyOf=f=>f.site+' · '+f.dept;
-  const pages=[]; let cur=[], last=null;
-  items.forEach((f,i)=>{
-    const key=keyOf(f);
-    let isNew=key!==last;
-    if(cur.length&&cur.length+(isNew?2:1)>per){ pages.push(cur); cur=[]; isNew=true; }
-    cur.push({f,i,key,isNew});
-    last=key;
-  });
-  if(cur.length) pages.push(cur);
-  pages.forEach((rows,ci)=>{
-    let body='';
-    rows.forEach((r,ri)=>{
-      if(r.isNew){
-        const n=items.slice(r.i).filter(x=>keyOf(x)===r.key).length;
-        body+='<tr class="grp"><td colspan="6">'+esc(r.key+' — '+n+' minor nonconformit'+(n===1?'y':'ies'))+'</td></tr>';
-      }
-      const f=r.f;
-      body+='<tr><td class="num" style="width:7mm">'+(r.i+1)+'</td><td>'+esc(f.point)+'</td>'
-        +'<td class="num" style="width:15mm">'+esc(f.iso)+'</td><td style="width:24mm">'+esc(f.car_no)+'</td>'
-        +'<td style="width:15mm">'+(f.due?esc(dmy(f.due).slice(0,6)):'—')+'</td>'
-        +'<td style="width:14mm">'+(f.status?'<span class="tag '+esc(f.status)+'">'+esc(f.status)+'</span>':'—')+'</td></tr>';
-    });
-    out.push(page(m,5+ci,ci?'Minor nonconformities (continued)':'Minor nonconformities',
-      ci?'Minor nonconformities (continued)':'Minor nonconformities',
-      'Every failed point below is recorded as a finding and carries a CAR. The wording is the auditor\'s own, from the checklist point that failed.',
-      '<table><thead><tr><th class="num">#</th><th>Nonconformity</th><th class="num">ISO ref</th><th>CAR</th><th>Due</th><th>Status</th></tr></thead><tbody>'+body+'</tbody></table>'));
-  });
-  return out;
+  /* one card per department, full width, packed by height so a card never splits */
+  const cards=m.nc_groups.map(g=>({g,html:ncCard(g),h:16+10.6*g.rows.length+(g.major.length?5:0)}));
+  const BUDGET=236, out=[], taken=[];
+  while(taken.filter(Boolean).length<cards.length){
+    const group=[]; let used=0;
+    /* fill the page in order, but when the next card is too tall for what is left,
+       take the next one that does fit rather than leave the page half empty */
+    for(let j=0;j<cards.length;j++){
+      if(taken[j]) continue;
+      const h=cards[j].h;
+      if(used+h>BUDGET) continue;
+      taken[j]=1; group.push(cards[j]); used+=h+4;
+    }
+    out.push(group);
+  }
+  return out.map((group,ci)=>page(m,0,'Nonconformities',
+    ci?'Nonconformities (continued)':'Nonconformities',
+    ci?'':('Every finding raised in '+m.period.label+', grouped by the department that owns it. '
+      +'The figures in each header are that department\'s own count: '+m.majors.length+' major and '+m.minors.length+' minor in all.'),
+    '<div class="nc-grid">'+group.map(c=>c.html).join('')+'</div>'));
 }
-
 
 /* ---------- 8. CAR status ---------- */
 function cars(m){
@@ -630,8 +614,7 @@ function documentHtml(m){
   CTX='print';
   let pages=[cover(m),summary(m)];
   if(sel.res) pages.push(departments(m));
-  if(sel.maj) pages=pages.concat(majors(m));
-  if(sel.min) pages=pages.concat(minors(m));
+  if(sel.nc) pages=pages.concat(nonconformities(m));
   pages=pages.concat(analysisPagesFor(m));
   if(sel.cars) pages.push(cars(m));
   if(sel.cmp) pages.push(comparison(m));
@@ -664,5 +647,5 @@ function printReport(m){
   setTimeout(()=>{ try{ window.print(); }catch(e){} setTimeout(restore,60000); },60);
 }
 
-window.MonthlyReportPrint=Object.assign(window.MonthlyReportPrint||{},{resBlock,photoBlock,photosPage,panelFor,planPanel,qoqPanel,rankPanel,closurePanel,sitesPanel,closeavgPanel,cover,summary,departments,majors,minors,cars,comparison,read,analysisPages,document,render,printReport,page,esc,bar,trendSvg,splitPanel,matrixPanel,movementPanel,repeatsPanel,ageingPanel,byDeptPanel});
+window.MonthlyReportPrint=Object.assign(window.MonthlyReportPrint||{},{resBlock,photoBlock,photosPage,panelFor,planPanel,qoqPanel,rankPanel,closurePanel,sitesPanel,closeavgPanel,cover,summary,departments,nonconformities,cars,comparison,read,analysisPages,document,render,printReport,page,esc,bar,trendSvg,splitPanel,matrixPanel,movementPanel,repeatsPanel,ageingPanel,byDeptPanel});
 })();

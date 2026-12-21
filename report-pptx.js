@@ -5,7 +5,7 @@
 const M=window.MonthlyReportModel;
 const H=M.helpers;
 
-const C={ink:'14262D',mut:'5D7078',line:'DFE6E9',deep:'0F3D4C',acc:'14A38B',red:'C0392B',amb:'B97A08',grn:'1F7A55',bg:'F3F6F7',white:'FFFFFF'};
+const C={ink:'14262D',mut:'5D7078',line:'DFE6E9',hair:'E6EDEF',deep:'0F3D4C',acc:'14A38B',red:'C0392B',amb:'B97A08',grn:'1F7A55',bg:'F3F6F7',white:'FFFFFF'};
 const FONT='Inter';
 const W=13.333, Hh=7.5, L=0.72, CW=W-2*L;
 
@@ -175,60 +175,103 @@ function departments(pptx,m,n){
 }
 
 /* ---------- 4. majors ---------- */
-function majors(pptx,m,n){
-  const s=pptx.addSlide();
-  header(s,m,'Findings','Major nonconformities',
-    m.majors.length?('All '+m.majors.length+' majors raised in the month, the action recorded against each, and where it stands.')
-      :'A major nonconformity is a failure that stops the process from controlling what it is meant to control.');
-  if(!m.majors.length){
-    text(s,'No major nonconformity was raised in '+m.period.label+'.'+(m.minors.length?' The '+m.minors.length+' minor findings raised in the month are on the pages that follow.':' No finding of either class was recorded.'),
-      {x:L,y:2.2,w:CW,h:0.6,size:11,color:C.mut});
-    footer(s,m,n); return;
-  }
-  const cols=[['Nonconformity',2.85,'left'],['Department',1.75,'left'],['ISO ref',0.95,'left'],['CAR',1.15,'left'],
-    ['Raised',1.05,'left'],['Closed',1.05,'left'],['Corrective action recorded',3.09,'left']];
-  const rows=m.majors.map((f,i)=>[{text:(i+1)+'. '+f.point,bold:true},f.dept,f.iso,f.car_no,
-    H.dmy(f.date),f.close_date?H.dmy(f.close_date):'—',{text:f.action||'—',size:8,color:C.mut}]);
-  table(s,cols,rows,{y:1.80,rowH:0.95,hdrSize:7.5,size:9});
-  const y=1.80+0.30+0.95*rows.length+0.40;
-  const closed=m.majors.filter(f=>f.close_date);
-  text(s,closed.length
-    ? closed.length+' of '+m.majors.length+' majors were closed on '+H.joinList([...new Set(closed.map(f=>H.dmy(f.close_date)))],' and ')+', inside the corrective action window.'
-    : 'None of the majors raised in '+m.period.label+' has been closed yet.',
-    {x:L,y,w:CW,h:0.5,size:10,color:C.ink,line:1.3});
-  text(s,'A major nonconformity is a failure that stops the process from controlling what it is meant to control. The '+m.totals.minor
-    +' minor findings raised in the same audits are listed on the pages that follow.',
-    {x:L,y:y+0.55,w:CW,h:0.5,size:9,color:C.mut,line:1.35});
-  footer(s,m,n);
+/* ---------- 4. the nonconformity register: one card per department ----------
+   The deck carries the shape of the register, not every row: each card shows its own
+   counts and its first rows, majors first, and says how many more the full report holds. */
+const NC_MAXROWS=4, NC_ROW=0.42, NC_HEAD=0.64, NC_MORE=0.20;
+function ncCardRows(g){ return g.rows.slice(0,NC_MAXROWS); }
+function ncCardHeight(g,w){
+  const textW=w-0.92, sz=7.8;
+  const cpl=Math.max(12,textW/(sz*0.0068));
+  let h=NC_HEAD;
+  ncCardRows(g).forEach(f=>{
+    const n=Math.max(1,Math.ceil(String(f.point).length/cpl));
+    h+=NC_ROW+(n-1)*0.13;
+  });
+  if(g.rows.length>NC_MAXROWS) h+=NC_MORE;
+  return h;
 }
-
-
-/* ---------- 5-7. minors ---------- */
-function minors(pptx,m,n){
-  const items=m.minors;
-  if(!items.length){
-    const s=pptx.addSlide();
-    header(s,m,'Findings','Minor nonconformities','Every failed point is recorded as a finding and carries a CAR.');
-    text(s,'No minor nonconformity was raised in '+m.period.label+'.',{x:L,y:2.2,w:CW,h:0.5,size:11,color:C.mut});
-    footer(s,m,n); return;
+function ncCard(s,x,y,w,g){
+  const h=ncCardHeight(g,w), textW=w-0.92, sz=7.8;
+  const cpl=Math.max(12,textW/(sz*0.0068));
+  s.addShape('roundRect',{x,y,w,h,rectRadius:0.07,fill:{color:'FFFFFF'},line:{color:C.line,width:0.75}});
+  /* the department, its site, and its counts as figures: the size of the problem first */
+  text(s,g.dept,{x:x+0.18,y:y+0.11,w:w-1.85,h:0.26,size:12,bold:true,color:C.ink});
+  text(s,g.site,{x:x+0.18,y:y+0.36,w:w-1.85,h:0.19,size:7.5,color:C.mut});
+  const fx=x+w-0.18;
+  text(s,String(g.major.length),{x:fx-1.32,y:y+0.10,w:0.56,h:0.28,size:14,bold:true,
+    color:g.major.length?C.amb:C.ink,align:'right'});
+  text(s,'major',{x:fx-1.32,y:y+0.38,w:0.56,h:0.17,size:6.4,color:C.mut,align:'right'});
+  text(s,String(g.minor.length),{x:fx-0.60,y:y+0.10,w:0.60,h:0.28,size:14,bold:true,color:C.ink,align:'right'});
+  text(s,'minor',{x:fx-0.60,y:y+0.38,w:0.60,h:0.17,size:6.4,color:C.mut,align:'right'});
+  rule(s,x+0.18,y+0.60,w-0.36,C.hair,0.008);
+  let ry=y+NC_HEAD;
+  ncCardRows(g).forEach((f,ri)=>{
+    const n=Math.max(1,Math.ceil(String(f.point).length/cpl));
+    const th=n*(sz*1.28/72);
+    const rh=NC_ROW+(n-1)*0.13;
+    let tx=x+0.18;
+    if(f.sev==='major'){
+      rect(s,x+0.18,ry+0.07,0.035,rh-0.16,C.amb);
+      const bw=0.46,bh=0.145;
+      s.addShape('roundRect',{x:tx+0.10,y:ry+0.05,w:bw,h:bh,rectRadius:0.07,fill:{color:C.amb},line:{color:C.amb,width:0}});
+      text(s,'MAJOR',{x:tx+0.10,y:ry+0.052,w:bw,h:bh-0.01,size:5.4,bold:true,color:'FFFFFF',align:'center',anchor:'middle'});
+      tx+=0.10+bw+0.10;
+    }
+    text(s,f.point,{x:tx,y:ry+0.05,w:x+w-0.18-tx,h:th+0.04,size:sz,color:C.ink,
+      bold:f.sev==='major',line:1.1});
+    const my=ry+0.05+th+0.02;
+    const meta=[f.iso?'ISO '+f.iso:'',f.car_no,f.due?'due '+H.dmy(f.due):''].filter(Boolean).join('  ·  ');
+    text(s,meta,{x:x+0.18,y:my,w:w-1.05,h:0.16,size:6.6,color:C.mut});
+    if(f.status){
+      const open=f.status==='open', pw=0.50;
+      s.addShape('roundRect',{x:x+w-0.18-pw,y:my-0.005,w:pw,h:0.155,rectRadius:0.077,
+        fill:{color:open?'E7F5F1':'F1F5F6'},line:{color:open?'E7F5F1':'F1F5F6',width:0}});
+      text(s,f.status,{x:x+w-0.18-pw,y:my,w:pw,h:0.15,size:6,color:open?'0D6B58':C.mut,align:'center',anchor:'middle'});
+    }
+    ry+=rh;
+    if(ri<ncCardRows(g).length-1) rule(s,x+0.18,ry-0.03,w-0.36,C.hair,0.006);
+  });
+  if(g.rows.length>NC_MAXROWS){
+    const more=g.rows.length-NC_MAXROWS;
+    text(s,more+' more in the full register',{x:x+0.18,y:y+h-NC_MORE+0.02,w:w-0.36,h:0.16,size:6.4,color:C.mut});
   }
-  const per=21;
-  const cols=[['#',0.45,'right'],['Nonconformity',5.35,'left'],['ISO ref',0.85,'left'],
-    ['Site · Department',2.25,'left'],['CAR',1.05,'left'],['Due',0.95,'left'],['Status',0.93,'left']];
-  for(let ci=0;ci*per<items.length;ci++){
-    const chunk=items.slice(ci*per,(ci+1)*per);
+  return h;
+}
+function nonconformities(pptx,m,n){
+  if(!m.nc_total){
     const s=pptx.addSlide();
-    const start=ci*per+1;
-    header(s,m,'Findings',ci?'Minor nonconformities (continued)':'Minor nonconformities',
-      'Findings '+start+' to '+(start+chunk.length-1)+' of '+items.length+'. Every one carries a corrective action request.');
-    const rows=chunk.map((f,k)=>[{text:String(start+k),color:C.mut,size:7},f.point,
-      {text:f.iso,color:C.mut,size:7},{text:f.site+' · '+f.dept,size:7,color:C.mut},
-      {text:f.car_no,size:7},{text:f.due?H.dmy(f.due):'—',size:7,color:C.mut},
-      {text:f.status||'—',size:7,bold:true,color:f.status==='closed'?C.deep:C.mut}]);
-    table(s,cols,rows,{y:1.78,rowH:0.215,hdrSize:7,size:7,autoRow:true});
-    footer(s,m,n+ci);
+    header(s,m,'Findings','Nonconformities','Every failed point is recorded as a finding and carries a corrective action request.');
+    text(s,'No nonconformity was raised in '+m.period.label+'.',{x:L,y:2.2,w:CW,h:0.5,size:11,color:C.mut});
+    footer(s,m,n); return 1;
   }
-  return ci_count(items,per);
+  const GAP=0.30, COLW=(CW-GAP)/2, BUD=5.02, VGAP=0.18;
+  const cards=m.nc_groups.map(g=>({g,h:ncCardHeight(g,COLW)}));
+  /* two cards across, two down: left column first, then the right, then a new slide */
+  const slides=[]; let i=0;
+  while(i<cards.length){
+    const cols=[[],[]];
+    for(let c=0;c<2&&i<cards.length;c++){
+      let used=0;
+      while(i<cards.length){
+        const h=cards[i].h;
+        if(cols[c].length&&used+h>BUD) break;
+        cols[c].push(cards[i]); used+=h+VGAP; i++;
+      }
+    }
+    slides.push(cols);
+  }
+  slides.forEach((cols,si)=>{
+    const s=pptx.addSlide();
+    header(s,m,'Findings',si?'Nonconformities (continued)':'Nonconformities',
+      'Every finding raised in the month, grouped by the department that owns it. The figures in each card are that department\'s own count.');
+    cols.forEach((col,ci)=>{
+      let y=1.80;
+      col.forEach(c=>{ ncCard(s,L+ci*(COLW+GAP),y,COLW,c.g); y+=c.h+VGAP; });
+    });
+    footer(s,m,n+si);
+  });
+  return slides.length;
 }
 function ci_count(items,per){ return Math.ceil(items.length/per); }
 
@@ -647,8 +690,7 @@ function build(m){
   if(sel.sites){ analysisSites(pptx,m,n); n++; }
   if(sel.closeavg){ analysisCloseavg(pptx,m,n); n++; }
   if(sel.res){ departments(pptx,m,n); n++; }
-  if(sel.maj){ majors(pptx,m,n); n++; }
-  if(sel.min){ const mn=m.minors.length?Math.ceil(m.minors.length/21):1; minors(pptx,m,n); n+=mn; }
+  if(sel.nc){ n+=nonconformities(pptx,m,n); }
   if(sel.cars){ cars(pptx,m,n); n++; }
   if(sel.cmp){ comparison(pptx,m,n); n++; }
   /* the photo slide prints only when there is a real photograph to show: an
@@ -665,5 +707,5 @@ async function download(m){
   return fileName(m);
 }
 
-window.MonthlyReportPptx=Object.assign(window.MonthlyReportPptx||{},{build,download,fileName,minors,cars,comparison,read,analysisTrend,analysisSplit,analysisMatrix,analysisMovement,analysisRepeats,analysisAgeing,analysisByDept,analysisPhotos});
+window.MonthlyReportPptx=Object.assign(window.MonthlyReportPptx||{},{build,download,fileName,nonconformities,cars,comparison,read,analysisTrend,analysisSplit,analysisMatrix,analysisMovement,analysisRepeats,analysisAgeing,analysisByDept,analysisPhotos});
 })();

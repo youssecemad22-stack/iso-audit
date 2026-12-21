@@ -328,8 +328,7 @@ function secFig(k,m){
   const t=m.totals, c=m.cars, a=m.analytics;
   switch(k){
     case 'res': return t.conf==null?'':fp1(t.conf);
-    case 'maj': return String(t.major);
-    case 'min': return String(t.minor);
+    case 'nc': return String(m.nc_total);
     case 'cars': return c.open+' open';
     case 'cmp': return esc(m.period.label);
     case 'photos': return m.photos_count?m.photos_count+(m.photos_count===1?' photo':' photos'):'';
@@ -338,6 +337,7 @@ function secFig(k,m){
 }
 const fp1=v=>v==null?'':(Math.round(v*10)/10).toFixed(1)+'%';
 function stWord(s){ return s?`<span class="st ${esc(s)}">${esc(s)}</span>`:'—'; }
+function stPill(s){ if(!s) return ''; return `<span class="pill ${esc(s)}">${esc(s)}</span>`; }
 
 /* ---- page sections: quiet rows, no grid, the number is the conclusion ---- */
 function tw(s){
@@ -357,21 +357,26 @@ function secTableRaw(key,m){
     if(!m.rows.length) return `<p class="say">No audit was recorded in ${esc(m.period.label)}, so there is no department result to show.</p>`;
     return window.MonthlyReportPrint.resBlock(m);
   }
-  if(key==='maj'){
-    if(!m.majors.length) return `<p class="say">No major nonconformity was raised in ${esc(m.period.label)}.</p>`;
-    return `<table class="qt"><thead><tr><th>Nonconformity</th><th>Department</th><th>CAR</th><th class="num">Raised</th><th class="num">Closed</th><th>Status</th></tr></thead><tbody>`
-      +m.majors.map(f=>`<tr><td class="pt">${esc(f.point)}</td><td>${esc(f.dept)}</td><td class="mono">${esc(f.car_no)}</td>`
-        +`<td class="num">${esc(dmy2(f.date))}</td><td class="num">${f.close_date?esc(dmy2(f.close_date)):'—'}</td><td>${stWord(f.status)}</td></tr>`).join('')
-      +'</tbody></table>';
-  }
-  if(key==='min'){
-    if(!m.minors.length) return `<p class="say">No minor nonconformity was raised in ${esc(m.period.label)}.</p>`;
-    const shown=m.minors.slice(0,40);
-    return `<table class="qt"><thead><tr><th>Nonconformity</th><th>Department</th><th class="num">ISO ref</th><th>CAR</th><th class="num">Due</th><th>Status</th></tr></thead><tbody>`
-      +shown.map(f=>`<tr><td class="pt">${esc(f.point)}</td><td>${esc(f.dept)}</td><td class="num">${esc(f.iso)}</td>`
-        +`<td class="mono">${esc(f.car_no)}</td><td class="num">${f.due?esc(dmy2(f.due)):'—'}</td><td>${stWord(f.status)}</td></tr>`).join('')
-      +'</tbody></table>'
-      +(m.minors.length>40?`<p class="more">${m.minors.length-40} more not shown here. The PDF lists them all.</p>`:'');
+  if(key==='nc'){
+    if(!m.nc_total) return `<p class="say">No nonconformity was raised in ${esc(m.period.label)}.</p>`;
+    const cards=m.nc_groups.map(g=>{
+      const figs=`<span class="nc-cnt${g.major.length?' on':''}"><b>${g.major.length}</b><i>major</i></span>`
+        +`<span class="nc-cnt"><b>${g.minor.length}</b><i>minor</i></span>`;
+      const rows=g.rows.map(f=>{
+        const meta=[f.iso?'ISO '+esc(f.iso):'',esc(f.car_no),f.due?'due '+esc(dmy2(f.due)):'']
+          .filter(Boolean).map(x=>`<span class="nc-mi">${x}</span>`).join('');
+        return `<li class="nc-r${f.sev==='major'?' maj':''}">`
+          +(f.sev==='major'?'<span class="nc-badge">Major</span>':'')
+          +`<p class="nc-pt">${esc(f.point)}</p>`
+          +`<p class="nc-meta"><span class="nc-mt">${meta}</span>${stPill(f.status)}</p></li>`;
+      }).join('');
+      return `<article class="nc-card${g.major.length?' has-maj':''}">`
+        +`<header class="nc-h"><div class="nc-hl"><h4 class="nc-dep">${esc(g.dept)}</h4>`
+        +`<span class="nc-site">${esc(g.site)}</span></div>`
+        +`<div class="nc-figs">${figs}</div></header>`
+        +`<ul class="nc-list">${rows}</ul></article>`;
+    }).join('');
+    return `<div class="nc-grid">${cards}</div>`;
   }
   if(key==='cars'){
     const rows=[['Raised in '+m.period.label,c.raised],['Closed in '+m.period.label,c.closed],['Open at the report date',c.open],

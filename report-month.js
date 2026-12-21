@@ -88,6 +88,24 @@ function buildReport(data, month, asOf, target, opts){
   const majors=findingRows('major'), minors=findingRows('minor');
   const majorsClosed=majors.filter(x=>x.status==='closed').length;
 
+  /* One register, grouped by department. The majors are not a table of their own: they sit
+     at the top of their department's group, marked on the row, so three findings cannot
+     carry the same weight on the page as sixty-two. */
+  const ncGroups=(function(){
+    const order=[], map={};
+    const add=(f,kind)=>{
+      const k=f.site+' · '+f.dept;
+      let g=map[k];
+      if(!g){ g=map[k]={key:k,site:f.site,dept:f.dept,major:[],minor:[]}; order.push(g); }
+      g[kind].push(Object.assign({},f,{sev:kind}));
+    };
+    majors.forEach(f=>add(f,'major'));
+    minors.forEach(f=>add(f,'minor'));
+    order.forEach(g=>{ g.n=g.major.length+g.minor.length; g.rows=g.major.concat(g.minor); });
+    order.sort((a,b)=>b.major.length-a.major.length||b.n-a.n||a.key.localeCompare(b.key));
+    return order;
+  })();
+
   const inMonth=s=>!!s&&ymd(s).slice(0,7)===month;
   const inPrev=s=>!!s&&ymd(s).slice(0,7)===pstart.slice(0,7);
   const raised=cars.filter(c=>inMonth(c.date_raised));
@@ -125,7 +143,9 @@ function buildReport(data, month, asOf, target, opts){
     totals, rows, by_site:bySite, sites:Object.keys(bySite),
     audit_dates:[...new Set(monthAudits.map(a=>ymd(a.audit_date)))].sort(),
     audits_count:monthAudits.length, all_audits:(data.audits||[]).length,
-    majors, majors_closed:majorsClosed, minors, not_audited:notAudited, legacy_used:legacyUsed,
+    majors, majors_closed:majorsClosed, minors, nc_groups:ncGroups,
+    nc_total:majors.length+minors.length, nc_count:ncGroups.length,
+    not_audited:notAudited, legacy_used:legacyUsed,
     prev_month:Object.assign({label:MONTHS[pm.getMonth()]+' '+pm.getFullYear(),audits:prevAudits.length},prev),
     prev_quarter:Object.assign({label:qLabel,audits:qAudits.length},qPrev),
     cars:{total:cars.length,raised:raised.length,closed:closed.length,open:openNow.length,
@@ -505,8 +525,7 @@ function procLabel(d){ return PROC_LBL[d.code]||d.name||d.code||('Department '+d
    are not sections and cannot be switched off. */
 const SECTIONS=[
   {k:'res',label:'Results by department',group:'Pages',tab:'results'},
-  {k:'maj',label:'Major nonconformities',group:'Pages',tab:'results'},
-  {k:'min',label:'Minor nonconformities',group:'Pages',tab:'results'},
+  {k:'nc',label:'Nonconformities',group:'Pages',tab:'results'},
   {k:'cars',label:'CAR status',group:'Pages',tab:'actions'},
   {k:'cmp',label:'Against the previous period',group:'Pages',tab:'compare'},
   {k:'photos',label:'Photo evidence',group:'Pages',tab:'evidence',off:true},
