@@ -154,6 +154,31 @@ function buildReport(data, month, asOf, target, opts){
 
   m.analytics=analytics(data,month,asof,target);
   m.more=more(data,month,asof,target);
+
+  /* ---- the colour rule ----
+     Every bar is the one accent. Red is spent on two things only: the single weakest
+     department row on the page, and any department that has got worse since the
+     comparison period. Both are computed here so the screen, the PDF and the deck
+     cannot disagree about which row is red. */
+  const mvRows=m.analytics.movement.rows||[];
+  const downIds={}; mvRows.forEach(r=>{ if(r.delta<0&&r.id!=null) downIds[r.id]=1; });
+  let weak=null; rows.forEach(r=>{ if(r.conf==null) return; if(!weak||r.conf<weak.conf) weak=r; });
+  rows.forEach(r=>{ r.down=!!downIds[r.dept_id]; r.weak=!!(weak&&r===weak); });
+  m.risk={declining:Object.keys(downIds).map(Number),weakest:weak?weak.dept_id:null,
+    weakest_row:weak,weakest_label:weak?(weak.dept+' at '+weak.site):null,
+    any:!!(weak||mvRows.some(r=>r.delta<0))};
+
+  /* ---- photo evidence: the photos array the app writes on a finding ---- */
+  const photoRows=[];
+  monthAudits.forEach(a=>(byAudit[a.id]||[]).slice().sort((x,z)=>(x.sn||0)-(z.sn||0)).forEach(f=>{
+    const ps=(f.photos||[]).filter(Boolean); if(!ps.length) return;
+    photoRows.push({point:f.audit_point||'',dept:depName(a.department_id),site:siteName(a.site_id),
+      date:ymd(a.audit_date),result:f.result||'',
+      car_no:f.car_no||((carByFinding[f.id]||{}).car_no)||'',photos:ps});
+  }));
+  m.photos=photoRows;
+  m.photos_count=photoRows.reduce((n,p)=>n+p.photos.length,0);
+  m.target_pct=Math.round(target);
   m.sections=resolveSections(opts&&opts.sections);
   m.recommendations=recommendations(m);
   m.narrative=narrative(m);
@@ -412,7 +437,7 @@ function analytics(data, month, asOf, target){
     const pf=prevF.filter(f=>{ const a=auditById[f.audit_id]; return a&&a.department_id===d.id; });
     const cs=scOf(cf), ps=scOf(pf);
     if(cf.length<3||pf.length<3||cs==null||ps==null) return null;
-    return {name:procLabel(d),delta:Math.round((cs-ps)*10)/10,cs,ps};
+    return {id:d.id,name:procLabel(d),delta:Math.round((cs-ps)*10)/10,cs,ps};
   }).filter(x=>x&&x.delta!==0).sort((a,b)=>Math.abs(b.delta)-Math.abs(a.delta));
   const mvTop=mvAll.slice(0,8);
   const gains=mvAll.filter(x=>x.delta>0).length, falls=mvAll.filter(x=>x.delta<0).length;
@@ -462,7 +487,7 @@ function analytics(data, month, asOf, target){
           : (carDep[0].name+' holds most ('+carDep[0].n+'); '+cdOldDept.name+' has the oldest, '+cdOldest+' days.'))};
 
   return {trend,split,ageing,matrix,movement,repeats,byDept,
-    colour:v=>v>=85?'#1f9d62':v>=75?'#5cb87f':v>=65?'#e8b83b':v>=55?'#e08a3c':'#d64545'};
+    colour:v=>v>=85?'#0b7a68':v>=75?'#2fae97':v>=65?'#6ec6b5':v>=55?'#a8dcd1':'#cfe9e3'};
 }
 function shortSiteName(n){
   if(n==='Galleria40') return 'G40 Mall';
@@ -479,24 +504,33 @@ function procLabel(d){ return PROC_LBL[d.code]||d.name||d.code||('Department '+d
    choice that prints nothing. Cover, summary and the closing read are structural: they
    are not sections and cannot be switched off. */
 const SECTIONS=[
-  {k:'res',label:'Results by department',group:'Pages'},
-  {k:'maj',label:'Major nonconformities',group:'Pages'},
-  {k:'min',label:'Minor nonconformities',group:'Pages'},
-  {k:'cars',label:'CAR status',group:'Pages'},
-  {k:'cmp',label:'Against the previous period',group:'Pages'},
-  {k:'trend',label:'Conformity against the target',group:'Analyses'},
-  {k:'split',label:'How the audited points fell',group:'Analyses'},
-  {k:'matrix',label:'Process by site',group:'Analyses'},
-  {k:'movement',label:'Movement since the previous period',group:'Analyses'},
-  {k:'repeats',label:'Repeat findings',group:'Analyses'},
-  {k:'ageing',label:'CAR ageing',group:'Analyses'},
-  {k:'bydept',label:'Open CARs by department',group:'Analyses'},
-  {k:'plan',label:'Audit plan completion',group:'Analyses'},
-  {k:'qoq',label:'Quarter against quarter',group:'Analyses'},
-  {k:'rank',label:'Department ranking across sites',group:'Analyses'},
-  {k:'closure',label:'CAR closures over time',group:'Analyses'},
-  {k:'sites',label:'Site against site',group:'Analyses'},
-  {k:'closeavg',label:'Average time to close a CAR',group:'Analyses'}
+  {k:'res',label:'Results by department',group:'Pages',tab:'results'},
+  {k:'maj',label:'Major nonconformities',group:'Pages',tab:'results'},
+  {k:'min',label:'Minor nonconformities',group:'Pages',tab:'results'},
+  {k:'cars',label:'CAR status',group:'Pages',tab:'actions'},
+  {k:'cmp',label:'Against the previous period',group:'Pages',tab:'compare'},
+  {k:'photos',label:'Photo evidence',group:'Pages',tab:'evidence',off:true},
+  {k:'trend',label:'Conformity against the target',group:'Analyses',tab:'analysis'},
+  {k:'split',label:'How the audited points fell',group:'Analyses',tab:'analysis'},
+  {k:'matrix',label:'Process by site',group:'Analyses',tab:'analysis'},
+  {k:'movement',label:'Movement since the previous period',group:'Analyses',tab:'analysis'},
+  {k:'repeats',label:'Repeat findings',group:'Analyses',tab:'analysis'},
+  {k:'ageing',label:'CAR ageing',group:'Analyses',tab:'actions'},
+  {k:'bydept',label:'Open CARs by department',group:'Analyses',tab:'actions'},
+  {k:'plan',label:'Audit plan completion',group:'Analyses',tab:'evidence'},
+  {k:'qoq',label:'Quarter against quarter',group:'Analyses',tab:'compare'},
+  {k:'rank',label:'Department ranking across sites',group:'Analyses',tab:'compare'},
+  {k:'closure',label:'CAR closures over time',group:'Analyses',tab:'actions'},
+  {k:'sites',label:'Site against site',group:'Analyses',tab:'compare'},
+  {k:'closeavg',label:'Average time to close a CAR',group:'Analyses',tab:'actions'}
+];
+/* the tabs the page is read through; a tab only appears when it still holds a section */
+const TABS=[
+  {k:'results',label:'Results'},
+  {k:'analysis',label:'Analyses'},
+  {k:'actions',label:'Corrective actions'},
+  {k:'compare',label:'Comparison'},
+  {k:'evidence',label:'Plan and evidence'}
 ];
 const SECTION_KEYS=SECTIONS.map(x=>x.k);
 function resolveSections(pick){
@@ -621,5 +655,5 @@ function more(data, month, asOf, target){
   return {plan,qoq,rank,closure,sites:siteCmp,closeavg};
 }
 
-window.MonthlyReportModel={buildReport, analytics, SECTIONS, resolveSections, more, helpers:{dmy,longDate,dayMonth,pct,fp,words,joinList,MONTHS,MON_S,pShort,pLabel}};
+window.MonthlyReportModel={buildReport, analytics, SECTIONS, TABS, resolveSections, more, helpers:{dmy,longDate,dayMonth,pct,fp,words,joinList,MONTHS,MON_S,pShort,pLabel}};
 })();

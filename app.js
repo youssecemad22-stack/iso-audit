@@ -289,64 +289,178 @@ function repSections(){
   }
   return S.repSections;
 }
-function sectionOn(k){ return repSections()[k]!==false; }
+function sectionOn(k){
+  const v=repSections()[k];
+  if(v===undefined){ const d=(window.MonthlyReportModel.SECTIONS||[]).find(x=>x.k===k); return !(d&&d.off); }
+  return v!==false;
+}
 function saveSections(){ try{ localStorage.setItem(REP_SEC_KEY,JSON.stringify(repSections())); }catch(e){} }
 function setAllSections(on){
   const s=repSections(); (window.MonthlyReportModel.SECTIONS||[]).forEach(x=>{ s[x.k]=!!on; });
   saveSections(); render();
 }
+/* ---- the picker: a control he opens, not a box eating the top of the page ---- */
+const REP_TAB_KEY='audit_rep_tab';
+function repTab(){
+  if(!S.repTab){ let v=null; try{ v=localStorage.getItem(REP_TAB_KEY); }catch(e){} S.repTab=v||'results'; }
+  return S.repTab;
+}
+function setRepTab(k){ S.repTab=k; try{ localStorage.setItem(REP_TAB_KEY,k); }catch(e){} render(); }
+function tabSections(t){ return (window.MonthlyReportModel.SECTIONS||[]).filter(x=>x.tab===t); }
+function liveTabs(){
+  const M=window.MonthlyReportModel;
+  return (M.TABS||[]).filter(t=>tabSections(t.k).some(x=>sectionOn(x.k)));
+}
 function sectionsPicker(){
   const M=window.MonthlyReportModel; if(!M||!M.SECTIONS) return '';
   const s=repSections();
-  const groups=['Pages','Analyses'];
-  const body=groups.map(g=>`<div class="sec-g"><div class="sec-gh">${g==='Pages'?'Pages':'Analyses'}</div>
-    <div class="sec-gl">${M.SECTIONS.filter(x=>x.group===g).map(x=>`<label class="sec-o"><input type="checkbox" data-sec="${x.k}" ${s[x.k]!==false?'checked':''}><span>${esc(x.label)}</span></label>`).join('')}</div></div>`).join('');
-  return `<div class="card sec-pick"><div class="spread" style="align-items:flex-start;gap:10px">
-      <div><h2 style="margin:0 0 2px">Sections</h2><p class="s" style="margin:0">Tick what this page shows and what the PDF and PowerPoint carry. Cover, summary and the closing read are always included.</p></div>
-      <div class="row" style="gap:6px"><button class="btn sec" data-a="secall">All</button><button class="btn sec" data-a="secnone">None</button></div>
-    </div><div class="sec-grid">${body}</div></div>`;
+  const on=M.SECTIONS.filter(x=>s[x.k]!==false).length;
+  const body=[['Pages','Pages'],['Analyses','Analyses']].map(([g,lbl])=>`<div class="pk-g"><div class="pk-gh">${lbl}</div>
+    <div class="pk-gl">${M.SECTIONS.filter(x=>x.group===g).map(x=>`<label class="pk-o"><input type="checkbox" data-sec="${x.k}" ${s[x.k]!==false?'checked':''}><span>${esc(x.label)}</span></label>`).join('')}</div></div>`).join('');
+  return `<div class="pk" id="secPicker"${S.pickOpen?'':' hidden'}>
+    <div class="pk-h"><b>Sections</b><span class="pk-s">${on} of ${M.SECTIONS.length} on · the PDF and the PowerPoint carry the same choice</span>
+      <span class="pk-r"><button class="btn sec sm" data-a="secall">All</button><button class="btn sec sm" data-a="secnone">None</button></span></div>
+    <div class="pk-grid">${body}</div></div>`;
 }
-function secTable(key,m){
-  const th=(...c)=>'<tr>'+c.map((x,i)=>`<th${i?' class="num"':''}>${x}</th>`).join('')+'</tr>';
+
+/* ---- the figure that closes each page section, at 19px semibold ---- */
+function secFig(k,m){
+  const t=m.totals, c=m.cars, a=m.analytics;
+  switch(k){
+    case 'res': return t.conf==null?'':fp1(t.conf);
+    case 'maj': return String(t.major);
+    case 'min': return String(t.minor);
+    case 'cars': return c.open+' open';
+    case 'cmp': return esc(m.period.label);
+    case 'photos': return m.photos_count?m.photos_count+(m.photos_count===1?' photo':' photos'):'';
+  }
+  return '';
+}
+const fp1=v=>v==null?'':(Math.round(v*10)/10).toFixed(1)+'%';
+function stWord(s){ return s?`<span class="st ${esc(s)}">${esc(s)}</span>`:'—'; }
+
+/* ---- page sections: quiet rows, no grid, the number is the conclusion ---- */
+function tw(s){
+  const i=s.indexOf('<table class="qt"'); if(i<0) return s;
+  const j=s.indexOf('</table>',i); if(j<0) return s;
+  return s.slice(0,i)+'<div class="tsc">'+s.slice(i,j+8)+'</div>'+s.slice(j+8);
+}
+function twmx(s){
+  const i=s.indexOf('<table class="an-mx"'); if(i<0) return s;
+  const j=s.indexOf('</table>',i); if(j<0) return s;
+  return s.slice(0,i)+'<div class="tsc tsc-mx">'+s.slice(i,j+8)+'</div>'+s.slice(j+8);
+}
+function secTable(key,m){ return tw(secTableRaw(key,m)); }
+function secTableRaw(key,m){
+  const t=m.totals, c=m.cars;
   if(key==='res'){
-    if(!m.rows.length) return `<p class="s">No audit was recorded in ${esc(m.period.label)}.</p>`;
-    let body='',last='';
-    m.rows.forEach(r=>{ if(r.site!==last){ last=r.site; const v=m.by_site[r.site];
-      body+=`<tr class="grp"><td colspan="7">${esc(r.site)} — ${v.audits} audits, ${v.items} points, conformity ${v.conf==null?'—':v.conf+'%'}</td></tr>`; }
-      body+=`<tr><td>${esc(r.dept)}</td><td class="num">${r.items}</td><td class="num">${r.conforming}</td><td class="num">${r.minor}</td><td class="num">${r.major}</td><td class="num"><b>${r.conf==null?'—':r.conf+'%'}</b></td><td class="num">${esc(dmy2(r.date))}</td></tr>`; });
-    return `<table><thead>${th('Department','Points','Conforming','Minor','Major','Conformity','Audited')}</thead><tbody>${body}</tbody></table>`;
+    if(!m.rows.length) return `<p class="say">No audit was recorded in ${esc(m.period.label)}, so there is no department result to show.</p>`;
+    return window.MonthlyReportPrint.resBlock(m);
   }
   if(key==='maj'){
-    if(!m.majors.length) return `<p class="s">No major nonconformity was raised in ${esc(m.period.label)}.</p>`;
-    return `<table><thead>${th('Nonconformity','Department','CAR','Raised','Closed','Status')}</thead><tbody>`
-      +m.majors.map(f=>`<tr><td><b>${esc(f.point)}</b></td><td>${esc(f.dept)}</td><td>${esc(f.car_no)}</td><td class="num">${esc(dmy2(f.date))}</td><td class="num">${f.close_date?esc(dmy2(f.close_date)):'—'}</td><td>${f.status?`<span class="tag ${esc(f.status)}">${esc(f.status)}</span>`:'—'}</td></tr>`).join('')
+    if(!m.majors.length) return `<p class="say">No major nonconformity was raised in ${esc(m.period.label)}.</p>`;
+    return `<table class="qt"><thead><tr><th>Nonconformity</th><th>Department</th><th>CAR</th><th class="num">Raised</th><th class="num">Closed</th><th>Status</th></tr></thead><tbody>`
+      +m.majors.map(f=>`<tr><td class="pt">${esc(f.point)}</td><td>${esc(f.dept)}</td><td class="mono">${esc(f.car_no)}</td>`
+        +`<td class="num">${esc(dmy2(f.date))}</td><td class="num">${f.close_date?esc(dmy2(f.close_date)):'—'}</td><td>${stWord(f.status)}</td></tr>`).join('')
       +'</tbody></table>';
   }
   if(key==='min'){
-    if(!m.minors.length) return `<p class="s">No minor nonconformity was raised in ${esc(m.period.label)}.</p>`;
+    if(!m.minors.length) return `<p class="say">No minor nonconformity was raised in ${esc(m.period.label)}.</p>`;
     const shown=m.minors.slice(0,40);
-    return `<table><thead>${th('Nonconformity','Department','ISO ref','CAR','Due','Status')}</thead><tbody>`
-      +shown.map(f=>`<tr><td>${esc(f.point)}</td><td>${esc(f.dept)}</td><td class="num">${esc(f.iso)}</td><td>${esc(f.car_no)}</td><td class="num">${f.due?esc(dmy2(f.due)):'—'}</td><td>${f.status?`<span class="tag ${esc(f.status)}">${esc(f.status)}</span>`:'—'}</td></tr>`).join('')
-      +'</tbody></table>'+(m.minors.length>40?`<p class="s">${m.minors.length-40} more not shown here; the PDF lists them all.</p>`:'');
+    return `<table class="qt"><thead><tr><th>Nonconformity</th><th>Department</th><th class="num">ISO ref</th><th>CAR</th><th class="num">Due</th><th>Status</th></tr></thead><tbody>`
+      +shown.map(f=>`<tr><td class="pt">${esc(f.point)}</td><td>${esc(f.dept)}</td><td class="num">${esc(f.iso)}</td>`
+        +`<td class="mono">${esc(f.car_no)}</td><td class="num">${f.due?esc(dmy2(f.due)):'—'}</td><td>${stWord(f.status)}</td></tr>`).join('')
+      +'</tbody></table>'
+      +(m.minors.length>40?`<p class="more">${m.minors.length-40} more not shown here. The PDF lists them all.</p>`:'');
   }
   if(key==='cars'){
-    const c=m.cars;
-    const rows=[['Raised in '+m.period.label,c.raised],['Closed in '+m.period.label,c.closed],['Open at report date',c.open],
+    const rows=[['Raised in '+m.period.label,c.raised],['Closed in '+m.period.label,c.closed],['Open at the report date',c.open],
       ['Open and major',c.open_major],['Open with a due date',c.with_due],['Overdue',c.with_due?c.overdue:'not measurable'],
       ['Oldest open CAR',c.oldest_age==null?'—':c.oldest_age+' days'],['Median open CAR',c.median_age==null?'—':c.median_age+' days']];
-    const byDep=c.by_dep.slice(0,8).map(d=>`<tr><td>${esc(d[0])}</td><td class="num">${d[1].n}</td><td class="num">${d[1].oldest} days</td></tr>`).join('');
-    return `<div class="two"><div><table><tbody>${rows.map(r=>`<tr><td>${esc(r[0])}</td><td class="num"><b>${esc(r[1])}</b></td></tr>`).join('')}</tbody></table></div>
-      <div>${byDep?`<table><thead>${th('Department','Open','Oldest')}</thead><tbody>${byDep}</tbody></table>`:''}</div></div>`;
+    const byDep=c.by_dep.slice(0,8);
+    return `<div class="split2"><dl class="kv">${rows.map(r=>`<div><span>${esc(r[0])}</span><b>${esc(r[1])}</b></div>`).join('')}</dl>`
+      +(byDep.length?`<table class="qt"><thead><tr><th>Department holding them</th><th class="num">Open</th><th class="num">Oldest</th></tr></thead><tbody>`
+        +byDep.map(d=>`<tr><td>${esc(d[0])}</td><td class="num"><b>${d[1].n}</b></td><td class="num">${d[1].oldest} days</td></tr>`).join('')+'</tbody></table>':'')
+      +'</div>'
+      +(c.with_due===0&&c.open?`<p class="say">No open CAR carries a due date, so an overdue count would be invented. It is left out.</p>`:'');
   }
   if(key==='cmp'){
-    const pm=m.prev_month, pq=m.prev_quarter, t=m.totals;
-    const row=(l,a,it,mi,ma,cf)=>`<tr><td>${esc(l)}</td><td class="num">${a}</td><td class="num">${it}</td><td class="num">${mi}</td><td class="num">${ma}</td><td class="num"><b>${cf==null?'—':cf+'%'}</b></td></tr>`;
-    return `<table><thead>${th('Period','Audits','Points','Minor','Major','Conformity')}</thead><tbody>`
+    const pm=m.prev_month, pq=m.prev_quarter;
+    const row=(l,a,it,mi,ma,cf)=>`<tr><td>${esc(l)}</td><td class="num">${a}</td><td class="num">${it}</td><td class="num">${mi}</td><td class="num">${ma}</td>`
+      +`<td class="num"><b>${cf==null?'—':fp1(cf)}</b></td><td class="cbar">${cf==null?'':`<span class="track"><i style="width:${cf}%"></i><b class="tick" style="left:${m.target_pct}%"></b></span>`}</td></tr>`;
+    return `<table class="qt"><thead><tr><th>Period</th><th class="num">Audits</th><th class="num">Points</th><th class="num">Minor</th><th class="num">Major</th><th class="num">Conformity</th><th></th></tr></thead><tbody>`
       +row(m.period.label,m.audits_count,t.items,t.minor,t.major,t.conf)
       +row(pm.label,pm.audits,pm.items,pm.minor,pm.major,pm.conf)
       +row(pq.label,pq.audits,pq.items,pq.minor,pq.major,pq.conf)+'</tbody></table>';
   }
+  if(key==='photos') return window.MonthlyReportPrint.photoBlock(m,{screen:true});
   return '';
+}
+
+/* The trend chart is drawn at the width it actually has, once the page is in the
+   document. Nothing is scaled: the type stays the size it was set at, and a narrow
+   screen drops axis labels rather than shrinking them. */
+let chartTimer=null;
+function hydrateCharts(){
+  const P=window.MonthlyReportPrint;
+  if(!P||!P.trendSvg||!S.lastReport) return;
+  document.querySelectorAll('.rep-dash [data-chart="trend"]').forEach(el=>{
+    const room=Math.max(240,(document.documentElement.clientWidth||360)-56);
+    const w=Math.min(room,Math.max(240,Math.round(el.clientWidth||el.getBoundingClientRect().width||320)));
+    try{ el.innerHTML=P.trendSvg(S.lastReport,w,w<560?248:300); }catch(e){}
+  });
+}
+window.addEventListener('resize',()=>{ clearTimeout(chartTimer); chartTimer=setTimeout(hydrateCharts,140); });
+
+function dashView2(){
+  const M=window.MonthlyReportModel, P=window.MonthlyReportPrint;
+  const month=dashMonthCur(), asOf=today(), target=S.target||85;
+  const m=M.buildReport(dashData(),month,asOf,target,{sections:repSections()});
+  S.lastReport=m;
+  const t=m.totals, c=m.cars;
+  const ms=dashMonths();
+  const head=`<header class="pg-h">
+      <div class="pg-t"><h1>Audit performance</h1>
+        <p class="pg-sub">${esc(m.period.label)} · ${m.audits_count} audit${m.audits_count===1?'':'s'} · as of ${esc(dmy2(asOf))}</p></div>
+      <div class="pg-x">
+        <label class="fld">Period<select id="dashMonth">${ms.map(k=>`<option value="${k}"${k===month?' selected':''}>${esc(monthLabel(k))}</option>`).join('')}</select></label>
+        <label class="fld">Site<select data-f="site"><option value="">All sites</option>${scopedSites().map(s=>`<option value="${s.id}"${String(S.filters.site)===String(s.id)?' selected':''}>${esc(s.name)}</option>`).join('')}</select></label>
+        <label class="fld">Department<select data-f="dep"><option value="">All departments</option>${scopedDeps().map(d=>`<option value="${d.id}"${String(S.filters.dep)===String(d.id)?' selected':''}>${esc(d.name)}</option>`).join('')}</select></label>
+        <label class="fld fld-t">Target<input data-a="target" type="number" min="0" max="100" value="${target}"></label>
+        <button class="btn sec pk-btn${S.pickOpen?' on':''}" data-a="picktoggle" aria-expanded="${S.pickOpen?'true':'false'}">Sections</button>
+      </div>
+    </header>`;
+
+  /* the numbers are the page: one figure a room can read, and the few that answer it */
+  const kv=[['Audits completed',m.audits_count],['Audited points',t.items],
+    ['Major nonconformities',t.major],['Minor nonconformities',t.minor],
+    ['Open CARs',c.open],['CARs closed this month',c.closed]];
+  const hero=`<section class="hero">
+      <div class="hero-n">
+        <div class="big">${t.conf==null?'—':t.conf}<span>%</span></div>
+        <div class="big-l">conformity · target ${Math.round(target)}%</div>
+        <span class="track hero-track"><i style="width:${t.conf||0}%"></i><b class="tick" style="left:${Math.round(target)}%"></b></span>
+        <p class="hero-say">${esc(t.items?t.conforming+' of '+t.items+' points conformed, against a target of '+Math.round(target)+'%.':'No audit point was recorded in '+m.period.label+'.')}</p>
+      </div>
+      <dl class="kv">${kv.map(x=>`<div><span>${esc(x[0])}</span><b>${esc(x[1])}</b></div>`).join('')}</dl>
+    </section>
+    <p class="legend">${m.risk.any
+      ? 'Red marks the weakest department on the page'+(m.risk.declining.length?' and any department that has moved down since '+(m.analytics.movement.against||'the previous period'):'')+'. Every bar is the same accent; the tick on the track is the target.'
+      : 'Every bar is the same accent. The tick on the track is the target.'}</p>`;
+
+  const tabs=liveTabs();
+  const curTab=tabs.some(x=>x.k===repTab())?repTab():(tabs[0]?tabs[0].k:'results');
+  const bar=`<nav class="rep-tabs">${tabs.map(x=>{
+      const n=tabSections(x.k).filter(y=>sectionOn(y.k)).length;
+      return `<button class="rep-tab${x.k===curTab?' on':''}" data-tab="${x.k}">${esc(x.label)}<span>${n}</span></button>`;}).join('')}</nav>`;
+  const sel=tabSections(curTab).filter(x=>sectionOn(x.k));
+  const cards=sel.map(x=>`<section class="card sec" id="sec-${x.k}">`
+      +(x.group==='Analyses'
+        ? twmx(P.panelFor(x.k,m))
+        : `<div class="head"><h2>${esc(x.label)}</h2>${secFig(x.k,m)?`<span class="fig">${secFig(x.k,m)}</span>`:''}</div>`+secTable(x.k,m))
+      +'</section>').join('')||`<p class="say">No section on this tab is switched on. Open Sections to bring one back.</p>`;
+
+  return layout(`<div class="rep-ui rep-dash">${head}${hero}${sectionsPicker()}${bar}<div class="sec-list">${cards}</div></div>`);
 }
 function monthLabel(k){ const p=String(k).split('-'); return (MON[+p[1]-1]||'')+' '+p[0]; }
 function dmy2(s){ if(!s) return '—'; const p=String(s).slice(0,10).split('-'); return p[2]+' '+MON[+p[1]-1]+' '+p[0]; }
@@ -361,37 +475,6 @@ function dashData(){
   return Object.assign({},d,{audits:aud,findings:d.findings.filter(x=>ids.has(x.audit_id)),
     cars:d.cars.filter(c=>(!f.site||c.site_id==f.site)&&(!f.dep||c.department_id==f.dep))});
 }
-function dashView2(){
-  const M=window.MonthlyReportModel, P=window.MonthlyReportPrint;
-  const month=dashMonthCur(), asOf=today(), target=S.target||85;
-  const m=M.buildReport(dashData(),month,asOf,target,{sections:repSections()});
-  const t=m.totals, c=m.cars;
-  const ms=dashMonths(); const cur=month;
-  const per=`<label class="f">Period<select id="dashMonth">${ms.map(k=>`<option value="${k}"${k===cur?' selected':''}>${esc(monthLabel(k))}</option>`).join('')}</select></label>`;
-  const head=`<div class="card"><div class="row" style="align-items:flex-end;flex-wrap:wrap;gap:12px">
-      ${per}
-      <label class="f">Site<select data-f="site"><option value="">All sites</option>${scopedSites().map(s=>`<option value="${s.id}"${String(S.filters.site)===String(s.id)?' selected':''}>${esc(s.name)}</option>`).join('')}</select></label>
-      <label class="f">Department<select data-f="dep"><option value="">All departments</option>${scopedDeps().map(d=>`<option value="${d.id}"${String(S.filters.dep)===String(d.id)?' selected':''}>${esc(d.name)}</option>`).join('')}</select></label>
-      <label class="f">Target<input data-a="target" type="number" min="0" max="100" value="${target}" style="width:80px"></label>
-      <span class="s" style="margin-left:auto">as of ${esc(dmy2(asOf))}</span>
-    </div></div>`;
-  const tile2=(v,l,sub,cls)=>`<div class="kt${cls?' '+cls:''}"><div class="kt-l">${esc(l)}</div><div class="kt-v">${v}</div><div class="kt-f"><span class="kd flat">${esc(sub||'')}</span></div></div>`;
-  const kpis=`<div class="kts">
-    ${tile2(m.audits_count,'Audits completed','in '+m.period.label)}
-    ${tile2(t.items,'Audited points',t.conforming+' conforming')}
-    ${tile2(t.conf==null?'—':t.conf+'<small>%</small>','Conformity','target '+Math.round(target)+'%')}
-    ${tile2(t.major,'Major nonconformities',t.minor+' minor')}
-    ${tile2(c.open,'Open CARs',c.with_due?(c.overdue+' overdue'):'no due dates')}
-    ${tile2(c.closed,'CARs closed','in '+m.period.label)}
-  </div>`;
-  const sel=M.SECTIONS.filter(x=>sectionOn(x.k));
-  const cards=sel.map(x=>x.group==='Analyses'
-    ? `<div class="sec-wrap rep-scope" id="sec-${x.k}">${P.panelFor(x.k,m)}</div>`
-    : `<div class="card sec-tbl" id="sec-${x.k}"><h2>${esc(x.label)}</h2>${secTable(x.k,m)}</div>`).join('');
-  return layout(`<div class="spread"><h1>Audit performance</h1><span class="s">${esc(m.period.label)} · ${sel.length} of ${M.SECTIONS.length} sections on</span></div>
-    ${head}${kpis}${sectionsPicker()}<div class="sec-list">${cards}</div>`);
-}
-
 /* ---------------- analytics dashboard ---------------- */
 const Q_OF = iso => { const s=String(iso||''); if(!/^\d{4}-\d{2}/.test(s)) return null; return (+s.slice(0,4))*4 + Math.floor((+s.slice(5,7)-1)/3); };
 const Q_LBL = q => `${Math.floor(q/4)} Q${(q%4)+1}`;
@@ -1470,7 +1553,7 @@ function applyReadOnly(){
 function render(){
   document.documentElement.lang=S.lang; document.documentElement.dir=S.lang==='ar'?'rtl':'ltr';
   const keepScroll=window.scrollY; const ae=document.activeElement; const info=ae&&ae.dataset&&(ae.dataset.r!=null||ae.dataset.d)?{r:ae.dataset.r,k:ae.dataset.k,d:ae.dataset.d}:null;
-  $app.innerHTML=view(); applyReadOnly(); window.scrollTo(0,keepScroll); animateCounts(); autosizePv(); initSigPad();
+  $app.innerHTML=view(); applyReadOnly(); window.scrollTo(0,keepScroll); animateCounts(); autosizePv(); initSigPad(); hydrateCharts();
   if(info){ const q=info.r!=null?`[data-r="${info.r}"][data-k="${info.k}"]`:`[data-d="${info.d}"]`; const el=document.querySelector(q); if(el&&el.focus){el.focus(); try{el.setSelectionRange(el.value.length,el.value.length);}catch(e){}} }
 }
 async function reload(){ S.data=prep(await DB.loadAll()); }
@@ -1518,11 +1601,13 @@ window.addEventListener('hashchange',route);
 /* ---------------- events ---------------- */
 document.addEventListener('click',async e=>{
   const go=e.target.closest('[data-go]'); if(go&&!e.target.closest('[data-stop]')){ location.hash=go.dataset.go; return; }
+  const tb=e.target.closest('[data-tab]'); if(tb&&tb.dataset.tab){ setRepTab(tb.dataset.tab); return; }
   const el=e.target.closest('[data-a]'); if(!el) return; const a=el.dataset.a;
   if(a==='lang'){ S.lang=S.lang==='ar'?'en':'ar'; localStorage.setItem('audit_lang',S.lang); render(); }
   else if(a==='logout'){ await DB.signOut(); S.docs=null; S.user=null; S.profile=null; S.data=null; render(); }
   else if(a==='authmode'){ S.authMode=S.authMode==='in'?'up':'in'; S.err=''; render(); }
   else if(a==='print'){ window.print(); }
+  else if(a==='picktoggle'){ S.pickOpen=!S.pickOpen; render(); }
   else if(a==='secall'){ setAllSections(true); }
   else if(a==='secnone'){ setAllSections(false); }
   else if(a==='reppdf'){ try{ window.MonthlyReportPrint.printReport(reportModel()); }catch(er){ S.err=er.message; render(); } }

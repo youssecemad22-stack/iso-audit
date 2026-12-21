@@ -21,7 +21,7 @@ function page(m,n,kicker,title,lede,inner,cls){
 
 function bar(p,opts){
   const o=opts||{}, h=o.height||'';
-  return '<div class="bar"'+(h?' style="height:'+h+'"':'')+'><i style="width:'+Math.max(0,Math.min(100,p)).toFixed(1)+'%"></i></div>';
+  return '<span class="track"'+(h?' style="height:'+h+'"':'')+'><i style="width:'+Math.max(0,Math.min(100,p)).toFixed(1)+'%"></i></span>';
 }
 
 /* ---------- 1. cover ---------- */
@@ -32,13 +32,13 @@ function cover(m){
       +' audit points, '+t.major+' major and '+t.minor+' minor nonconformities.'
     : 'No audits were recorded in '+m.period.label+'. This report states that plainly rather than filling the page.');
   return '<div class="page cover">'
-    +'<div class="top"><img src="'+(window.MR_LOGO||'')+'" alt="Raya Smart Buildings">'
-    +'<div class="rt" style="text-align:right;font-size:8pt;color:#5d7078">Quality, Health, Safety &amp; Environment<br>Internal audit function</div></div>'
-    +'<div class="mid"><div class="rule"></div><div class="big">Monthly Audit Report</div>'
-    +'<div class="mon">'+esc(m.period.label)+'</div>'
-    +'<div class="sub">'+esc(sub)+'</div></div>'
-    +'<div class="foot"><div class="who">Prepared by<b>Youssef Emad</b>QHSE — Internal Audit</div>'
-    +'<div class="meta">Issued '+esc(longDate(m.period.as_of))+'<br>Source: audit system database<br>Target conformity '+Math.round(m.target)+'%</div></div></div>';
+    +'<div class="cv-top"><img src="'+(window.MR_LOGO||'')+'" alt="Raya Smart Buildings">'
+    +'<div class="cv-org">Quality, Health, Safety &amp; Environment<br>Internal audit function</div></div>'
+    +'<div class="cv-mid"><div class="rule"></div><div class="cv-big">Monthly Audit Report</div>'
+    +'<div class="cv-mon">'+esc(m.period.label)+'</div>'
+    +'<div class="cv-sub">'+esc(sub)+'</div></div>'
+    +'<div class="cv-foot"><div class="cv-who"><span>Prepared by</span><b>Youssef Emad</b><span>QHSE — Internal Audit</span></div>'
+    +'<div class="cv-meta">Issued '+esc(longDate(m.period.as_of))+'<br>Source: audit system database<br>Target conformity '+Math.round(m.target)+'%</div></div></div>';
 }
 
 /* ---------- 2. month in one page ---------- */
@@ -58,10 +58,10 @@ function summary(m){
   ].map(k=>'<div class="kpi '+k[0]+'"><b>'+esc(k[1])+'</b><span>'+esc(k[2])+'</span></div>').join('');
 
   const confBar='<div style="margin:1mm 0 6mm">'
-    +'<div style="display:flex;justify-content:space-between;font-size:7.6pt;color:#5d7078;margin-bottom:1.2mm">'
+    +'<div style="display:flex;justify-content:space-between;font-size:7.4pt;color:#6b7f86;margin-bottom:1.2mm">'
     +'<span>Conformity against the '+Math.round(m.target)+'% target</span>'
     +'<span>'+fp(t.conf)+' this month · '+fp(m.prev_quarter.conf)+' last quarter</span></div>'
-    +'<div style="position:relative;height:5mm;background:#f3f6f7;border-radius:2.4mm">'
+    +'<div style="position:relative;height:5mm;background:#eef3f4;border-radius:2.4mm">'
     +'<div style="position:absolute;left:0;top:0;bottom:0;width:'+(t.conf||0)+'%;background:#14a38b;border-radius:2mm"></div>'
     +(m.prev_quarter.conf!=null?'<div style="position:absolute;left:'+m.prev_quarter.conf+'%;top:-1mm;bottom:-1mm;width:0.5mm;background:#5d7078"></div>':'')
     +'<div style="position:absolute;left:'+m.target+'%;top:-1.6mm;bottom:-1.6mm;width:0.7mm;background:#0f3d4c"></div>'
@@ -69,11 +69,11 @@ function summary(m){
 
   const seg=(v,col)=>t.items?'<div style="width:'+(v/t.items*100).toFixed(1)+'%;background:'+col+';height:100%"></div>':'';
   const split='<div style="margin:0 0 6mm">'
-    +'<div style="display:flex;justify-content:space-between;font-size:7.6pt;color:#5d7078;margin-bottom:1.2mm">'
+    +'<div style="display:flex;justify-content:space-between;font-size:7.4pt;color:#6b7f86;margin-bottom:1.2mm">'
     +'<span>How the '+t.items+' audited points fell</span>'
     +'<span>'+t.conforming+' conforming · '+t.minor+' minor · '+t.major+' major</span></div>'
-    +'<div style="display:flex;height:5mm;border-radius:2mm;overflow:hidden;background:#f3f6f7">'
-    +seg(t.conforming,'#1f7a55')+seg(t.minor,'#b97a08')+seg(t.major,'#c0392b')+'</div></div>';
+    +'<div style="display:flex;height:5mm;border-radius:2mm;overflow:hidden;background:#eef3f4">'
+    +seg(t.conforming,'#14a38b')+seg(t.minor,'#9fb3b8')+seg(t.major,'#0f3d4c')+'</div></div>';
 
   const paras=m.narrative.summary.map(s=>'<p>'+esc(s)+'</p>').join('');
   return page(m,2,'Month summary',m.period.label+' in one page',
@@ -83,26 +83,13 @@ function summary(m){
 
 /* ---------- 3. results by department ---------- */
 function departments(m){
-  const seen=[];
-  let body='';
-  m.rows.forEach(r=>{
-    if(seen.indexOf(r.site)<0){
-      seen.push(r.site);
-      const v=m.by_site[r.site];
-      body+='<tr class="grp"><td colspan="9">'+esc(r.site+' — '+v.audits+' audits, '+v.items+' points, conformity '+fp(v.conf))+'</td></tr>';
-    }
-    body+='<tr><td>'+esc(r.dept)+'</td><td class="num">'+r.items+'</td><td class="num">'+r.conforming+'</td>'
-      +'<td class="num">'+r.minor+'</td><td class="num">'+r.major+'</td>'
-      +'<td class="num"><b>'+fp(r.conf)+'</b></td><td style="width:22mm">'+(r.conf==null?'<span class="small">no points</span>':bar(r.conf))+'</td>'
-      +'<td class="num">'+(r.vs_target==null?'—':(r.vs_target>0?'+':'')+r.vs_target.toFixed(1))+'</td>'
-      +'<td class="num">'+esc(dmy(r.date).slice(0,6))+'</td></tr>';
-  });
-  const inner=body
-    ? '<table><thead><tr><th>Department</th><th class="num">Points</th><th class="num">Conforming</th><th class="num">Minor</th>'
-      +'<th class="num">Major</th><th class="num">Conformity</th><th></th><th class="num">vs target</th><th class="num">Audited</th></tr></thead><tbody>'
-      +body+'</tbody></table>'
-      +'<div class="read" style="margin-top:5mm">'+m.narrative.departments.map(s=>'<p>'+esc(s)+'</p>').join('')+'</div>'
+  const inner=m.rows.length
+    ? resBlock(m)
+      +'<div class="read" style="margin-top:6mm">'+m.narrative.departments.map(s=>'<p>'+esc(s)+'</p>').join('')+'</div>'
       +(m.narrative.not_audited?'<div class="note" style="margin-top:4mm">'+esc(m.narrative.not_audited)+'</div>':'')
+      +'<div class="note" style="margin-top:4mm"><b>Reading this page.</b> Each row ends in its conformity: conforming points over audited points. '
+        +'The tick on the track is the '+m.target_pct+'% target. Red marks the weakest department on the page and any department that has moved down since '
+        +(m.analytics.movement.against||'the previous period')+'; every other bar carries the same accent.</div>'
     : '<div class="note">No audit was recorded in '+esc(m.period.label)+', so there is no department result to show. The month summary states what that means.</div>';
   return page(m,3,'Results',(m.audits_count?'Results by department':'No results to show'),
     'Conformity is conforming points divided by all audited points. A point that failed is either minor or major; nothing is left out.',inner);
@@ -134,24 +121,32 @@ function majors(m){
 
 /* ---------- 5-7. minors ---------- */
 function minors(m){
-  const per=24, out=[];
+  const per=18, out=[];
   const items=m.minors;
   if(!items.length){
     return [page(m,5,'Nonconformities','Minor nonconformities',
       'Every failed point is recorded as a finding and carries a CAR.',
       '<div class="note">No minor nonconformity was raised in '+esc(m.period.label)+'.</div>')];
   }
-  const chunks=[]; for(let i=0;i<items.length;i+=per) chunks.push(items.slice(i,i+per));
-  chunks.forEach((chunk,ci)=>{
-    let body='', last='';
-    chunk.forEach((f,k)=>{
-      const key=f.site+' · '+f.dept;
-      if(key!==last){
-        last=key;
-        const n=items.filter(x=>x.site===f.site&&x.dept===f.dept).length;
-        body+='<tr class="grp"><td colspan="6">'+esc(key+' — '+n+' minor nonconformit'+(n===1?'y':'ies'))+'</td></tr>';
+  const keyOf=f=>f.site+' · '+f.dept;
+  const pages=[]; let cur=[], last=null;
+  items.forEach((f,i)=>{
+    const key=keyOf(f);
+    let isNew=key!==last;
+    if(cur.length&&cur.length+(isNew?2:1)>per){ pages.push(cur); cur=[]; isNew=true; }
+    cur.push({f,i,key,isNew});
+    last=key;
+  });
+  if(cur.length) pages.push(cur);
+  pages.forEach((rows,ci)=>{
+    let body='';
+    rows.forEach((r,ri)=>{
+      if(r.isNew){
+        const n=items.slice(r.i).filter(x=>keyOf(x)===r.key).length;
+        body+='<tr class="grp"><td colspan="6">'+esc(r.key+' — '+n+' minor nonconformit'+(n===1?'y':'ies'))+'</td></tr>';
       }
-      body+='<tr><td class="num" style="width:7mm">'+(ci*per+k+1)+'</td><td>'+esc(f.point)+'</td>'
+      const f=r.f;
+      body+='<tr><td class="num" style="width:7mm">'+(r.i+1)+'</td><td>'+esc(f.point)+'</td>'
         +'<td class="num" style="width:15mm">'+esc(f.iso)+'</td><td style="width:24mm">'+esc(f.car_no)+'</td>'
         +'<td style="width:15mm">'+(f.due?esc(dmy(f.due).slice(0,6)):'—')+'</td>'
         +'<td style="width:14mm">'+(f.status?'<span class="tag '+esc(f.status)+'">'+esc(f.status)+'</span>':'—')+'</td></tr>';
@@ -189,9 +184,9 @@ function cars(m){
   const flow=c.raised
     ? '<div style="margin:2mm 0 5mm"><div style="display:flex;justify-content:space-between;font-size:7.6pt;color:#5d7078;margin-bottom:1.2mm">'
       +'<span>The '+c.raised+' CARs raised in '+esc(m.period.label)+'</span><span>'+c.closed+' closed · '+c.open+' still open</span></div>'
-      +'<div style="display:flex;height:6mm;border-radius:2mm;overflow:hidden;background:#f3f6f7">'
-      +'<div style="width:'+(c.closed/c.raised*100).toFixed(1)+'%;background:#1f7a55"></div>'
-      +'<div style="width:'+(c.open/c.raised*100).toFixed(1)+'%;background:#b97a08"></div></div></div>'
+      +'<div style="display:flex;height:6mm;border-radius:2mm;overflow:hidden;background:#eef3f4">'
+      +'<div style="width:'+(c.closed/c.raised*100).toFixed(1)+'%;background:#14a38b"></div>'
+      +'<div style="width:'+(c.open/c.raised*100).toFixed(1)+'%;background:#9fb3b8"></div></div></div>'
     : '';
 
   const inner='<div class="two"><div><table>'+rows+'</table>'
@@ -243,6 +238,15 @@ function comparison(m){
     'The same measures, applied to the periods either side of '+m.period.label+'. Where a period had no audits, that is stated rather than compared.',inner);
 }
 
+/* ---------- photo evidence ---------- */
+function photosPage(m){
+  const n=m.photos_count||0;
+  return page(m,0,'Evidence','Photo evidence',
+    n?(n+' photograph'+(n===1?'':'s')+' recorded with '+m.photos.length+' finding'+(m.photos.length===1?'':'s')+' in '+m.period.label+'.')
+      :('Photographs recorded against findings in '+m.period.label+'.'),
+    photoBlock(m,{max:12}));
+}
+
 /* ---------- 10. the read ---------- */
 function read(m){
   const t=m.totals, c=m.cars;
@@ -261,44 +265,70 @@ function read(m){
 
 
 /* ---------- analysis pages: the dashboard's own analyses ---------- */
+let CTX='screen';   /* the same panels are built for the screen and for the A4 page */
 function anPanel(title,sub,fig,body,line,empty){
   return '<div class="an-panel'+(empty?' an-empty':'')+'">'
-    +'<div class="an-head"><div><h3>'+esc(title)+'</h3><span class="an-sub">'+esc(sub)+'</span></div>'
+    +'<div class="an-head"><div class="an-ttl"><h3>'+esc(title)+'</h3>'
+    +(CTX==='print'&&sub?'<span class="an-sub">'+esc(sub)+'</span>':'')+'</div>'
     +(fig?'<span class="an-fig">'+esc(fig)+'</span>':'')+'</div>'
-    +body+'<p class="an-line">'+esc(line)+'</p></div>';
+    +body+(line?'<p class="an-line">'+esc(line)+'</p>':'')+'</div>';
 }
+/* The trend, drawn at the pixel width it actually has. A narrow screen keeps the
+   type size and drops axis labels instead of shrinking everything; a value label
+   never sits on the line it belongs to. */
 function trendSvg(m,w,h){
-  const a=m.analytics.trend, pts=a.points;
+  const a=m.analytics.trend, pts=a.points, n=pts.length;
+  w=Math.round(w||520); h=Math.round(h||280);
+  const narrow=w<560;
+  const pad={l:narrow?26:32,r:narrow?10:14,t:narrow?20:26,b:narrow?26:32};
+  const pw=Math.max(40,w-pad.l-pad.r), ph=Math.max(40,h-pad.t-pad.b);
+  const X=i=>pad.l+(n>1?pw*i/(n-1):pw/2);
+  const Y=v=>pad.t+ph*(1-v/100);
+  const fs=narrow?11:12;
   const sel=(()=>{ const t=String(m.period.key||''); const y=+t.slice(0,4), mo=+t.slice(5,7); return (y&&mo)?y*12+(mo-1):null; })();
-  w=w||500; h=h||264;
-  const pad={l:30,r:12,t:14,b:38};
-  const X=i=>pad.l+(i*(w-pad.l-pad.r))/(pts.length-1);
-  const Y=v=>pad.t+(h-pad.t-pad.b)-(v/100)*(h-pad.t-pad.b);
-  const grid=[0,25,50,75,100].map(v=>'<line class="gl" x1="'+pad.l+'" x2="'+(w-pad.r)+'" y1="'+Y(v).toFixed(1)+'" y2="'+Y(v).toFixed(1)+'"/>'
-    +'<text class="ax" x="'+(pad.l-5)+'" y="'+(Y(v)+3).toFixed(1)+'" text-anchor="end">'+v+'%</text>').join('');
+  const ticks=narrow?[0,50,100]:[0,25,50,75,100];
+  const grid=ticks.map(v=>'<line class="gl" x1="'+pad.l+'" x2="'+(w-pad.r)+'" y1="'+Y(v).toFixed(1)+'" y2="'+Y(v).toFixed(1)+'"/>'
+    +'<text class="ax" x="'+(pad.l-6)+'" y="'+(Y(v)+4).toFixed(1)+'" text-anchor="end" style="font-size:'+fs+'px">'+v+'%</text>').join('');
+  /* the target is a tick on the scale, in ink, not a red rule: red belongs to two other things */
   const tgt='<line class="tgt" x1="'+pad.l+'" x2="'+(w-pad.r)+'" y1="'+Y(a.target).toFixed(1)+'" y2="'+Y(a.target).toFixed(1)+'"/>'
-    +'<text class="ax" x="'+(w-pad.r)+'" y="'+(Y(a.target)-5).toFixed(1)+'" text-anchor="end" fill="#d64545">target '+a.target+'%</text>';
+    +'<text class="ax" x="'+(w-pad.r)+'" y="'+(Y(a.target)-6).toFixed(1)+'" text-anchor="end" style="font-size:'+fs+'px;font-weight:600;fill:#101f26">target '+a.target+'%</text>';
   const avg=a.avg!=null?'<line class="avgl" x1="'+pad.l+'" x2="'+(w-pad.r)+'" y1="'+Y(a.avg).toFixed(1)+'" y2="'+Y(a.avg).toFixed(1)+'"/>'
-    +'<text class="ax" x="'+(w-pad.r)+'" y="'+(Y(a.avg)+11).toFixed(1)+'" text-anchor="end">avg '+a.avg+'%</text>':'';
+    +'<text class="ax" x="'+(w-pad.r)+'" y="'+(Y(a.avg)+13).toFixed(1)+'" text-anchor="end" style="font-size:'+fs+'px">avg '+a.avg+'%</text>':'';
   let segs=[],run=[];
   pts.forEach((p,i)=>{ if(p.value==null){ if(run.length>1) segs.push(run); run=[]; } else run.push([X(i),Y(p.value)]); });
   if(run.length>1) segs.push(run);
   const paths=segs.map(r=>'<path class="ser" d="'+r.map((c,i)=>(i?'L':'M')+c[0].toFixed(1)+','+c[1].toFixed(1)).join(' ')+'"/>').join('');
-  const dots=pts.map((p,i)=>p.value==null?''
-    :'<circle class="dot" cx="'+X(i).toFixed(1)+'" cy="'+Y(p.value).toFixed(1)+'" r="3.2"/>'
-     +'<text class="vl" x="'+X(i).toFixed(1)+'" y="'+(Y(p.value)-7).toFixed(1)+'" text-anchor="middle">'+p.value+'</text>').join('');
+  /* value labels: above the point, or below it when above would crowd the top of the plot */
+  const dots=pts.map((p,i)=>{
+    if(p.value==null) return '';
+    const x=X(i), y=Y(p.value);
+    const above=(y-pad.t)>26;
+    const ly=above?y-10:y+18;
+    let anchor='middle', lx=x;
+    if(i===n-1){ anchor='end'; lx=Math.min(x+2,w-pad.r); }
+    if(i===0){ anchor='start'; lx=Math.max(x-2,pad.l); }
+    return '<circle class="dot" cx="'+x.toFixed(1)+'" cy="'+y.toFixed(1)+'" r="4"/>'
+      +'<text class="vl" x="'+lx.toFixed(1)+'" y="'+ly.toFixed(1)+'" text-anchor="'+anchor+'" style="font-size:'+(narrow?13:14)+'px">'+p.value+'</text>';
+  }).join('');
   const none=pts.map((p,i)=>p.value==null
-    ?'<line x1="'+X(i).toFixed(1)+'" x2="'+X(i).toFixed(1)+'" y1="'+(pad.t)+'" y2="'+(h-pad.b)+'" stroke="#eef2f4" stroke-width="1"/>':'').join('');
-  const labels=pts.map((p,i)=>{ const an=i===0?'start':(i===pts.length-1?'end':'middle');
-    const x=X(i)+(i===0?2:(i===pts.length-1?-2:0));
-    return '<text class="ax" x="'+x.toFixed(1)+'" y="'+(h-19)+'" text-anchor="'+an+'" fill="'+(p.value==null?'#9aacb2':'#14262d')+'" font-weight="'+(sel&&p.key===sel?'700':'400')+'">'+esc(p.label)+'</text>'; }).join('');
-  /* the month this page is about is marked, and if it holds no audit it says so under its own label */
+    ?'<line x1="'+X(i).toFixed(1)+'" x2="'+X(i).toFixed(1)+'" y1="'+pad.t+'" y2="'+(h-pad.b)+'" stroke="#eef3f4" stroke-width="1"/>':'').join('');
+  /* month labels: fewer of them at a narrow width, never smaller type */
+  const need=narrow?62:56;
+  const stride=Math.max(1,Math.ceil((n*need)/pw));
+  const labels=pts.map((p,i)=>{
+    const last=i===n-1, first=i===0;
+    if(!last&&!first&&(i%stride!==0)) return '';
+    if(!last&&!first&&(n-1-i)<stride*0.6) return '';
+    const an=first?'start':(last?'end':'middle');
+    const x=X(i)+(first?2:(last?-2:0));
+    return '<text class="ax" x="'+x.toFixed(1)+'" y="'+(h-8)+'" text-anchor="'+an+'" style="font-size:'+fs+'px;font-weight:'+((sel&&p.key===sel)?600:400)+';fill:'+(p.value==null?'#8fa3ab':'#3d5259')+'">'+esc(narrow?p.label.split(' ')[0]:p.label)+'</text>';
+  }).join('');
   const selI=sel?pts.findIndex(p=>p.key===sel):-1;
-  const step=(w-pad.l-pad.r)/(pts.length-1);
-  const band=selI>=0?'<rect x="'+(X(selI)-step/2).toFixed(1)+'" y="'+pad.t+'" width="'+step.toFixed(1)+'" height="'+(h-pad.t-pad.b)+'" fill="#eef4f6"/>':'';
+  const step=n>1?pw/(n-1):pw;
+  const band=selI>=0?'<rect x="'+(X(selI)-step/2).toFixed(1)+'" y="'+pad.t+'" width="'+step.toFixed(1)+'" height="'+ph+'" fill="#f2f7f8"/>':'';
   const selTag=selI>=0&&pts[selI].value==null
-    ?'<text class="ax" x="'+X(selI).toFixed(1)+'" y="'+(h-5)+'" text-anchor="middle" fill="#8a5a00">no audit</text>':'';
-  return '<svg class="an-svg" viewBox="0 0 '+w+' '+h+'" width="100%" style="height:auto" aria-hidden="true">'
+    ?'<text class="ax" x="'+X(selI).toFixed(1)+'" y="'+(h-8)+'" text-anchor="middle" style="font-size:'+fs+'px">no audit</text>':'';
+  return '<svg class="an-svg" viewBox="0 0 '+w+' '+h+'" width="'+w+'" height="'+h+'" role="img" aria-label="Conformity by month">'
     +band+grid+none+tgt+avg+paths+dots+labels+selTag+'</svg>';
 }
 function splitPanel(m){
@@ -307,14 +337,14 @@ function splitPanel(m){
   const tot=s.total||1;
   const seg=(n,cls,label,colour)=>n?'<div class="'+cls+'" style="width:'+(n/tot*100).toFixed(2)+'%;background:'+colour+'">'+(n/tot>0.08?n:'')+'</div>':'';
   const body='<div class="an-split">'
-    +seg(s.conforming,'lite','Conforming','#1f9d62')
-    +seg(s.minor,'','Minor','#e8a317')
-    +seg(s.major,'','Major','#d64545')
-    +seg(s.unclassified,'lite','Unclassified','#8fa3ab')+'</div>'
-    +'<div class="an-legend"><span><i style="background:#1f9d62"></i>Conforming <b>'+s.conforming+'</b></span>'
-    +'<span><i style="background:#e8a317"></i>Minor <b>'+s.minor+'</b></span>'
-    +'<span><i style="background:#d64545"></i>Major <b>'+s.major+'</b></span>'
-    +(s.unclassified?'<span><i style="background:#8fa3ab"></i>Unclassified <b>'+s.unclassified+'</b></span>':'')
+    +seg(s.conforming,'lite','Conforming','#14a38b')
+    +seg(s.minor,'','Minor','#9fb3b8')
+    +seg(s.major,'','Major','#0f3d4c')
+    +seg(s.unclassified,'lite','Unclassified','#c9d6da')+'</div>'
+    +'<div class="an-legend"><span><i style="background:#14a38b"></i>Conforming <b>'+s.conforming+'</b></span>'
+    +'<span><i style="background:#9fb3b8"></i>Minor <b>'+s.minor+'</b></span>'
+    +'<span><i style="background:#0f3d4c"></i>Major <b>'+s.major+'</b></span>'
+    +(s.unclassified?'<span><i style="background:#c9d6da"></i>Unclassified <b>'+s.unclassified+'</b></span>':'')
     +'<span>'+s.total+' points · conformity <b>'+s.conf+'%</b></span></div>';
   return anPanel('How the audited points fell','every point checked this month, by result',s.total+' points',body,s.line);
 }
@@ -326,12 +356,12 @@ function matrixPanel(m){
     +r.cells.map(c=>{
       if(c.off) return '<td class="off"></td>';
       if(c.value==null) return '<td class="na">–</td>';
-      return '<td class="'+(c.value>=55&&c.value<85?'dk':'')+'" style="background:'+col(c.value)+'">'+c.value+'</td>';
+      return '<td class="'+(c.value<75?'dk':'')+'" style="background:'+col(c.value)+'">'+c.value+'</td>';
     }).join('')+'</tr>').join('');
   const legend='<div class="an-legend"><span>Conformity</span>'
-    +'<span><i style="background:#d64545"></i>under 55</span><span><i style="background:#e08a3c"></i>55-64</span>'
-    +'<span><i style="background:#e8b83b"></i>65-74</span><span><i style="background:#5cb87f"></i>75-84</span>'
-    +'<span><i style="background:#1f9d62"></i>85+</span><span>– no audit this month</span>'
+    +'<span><i style="background:#cfe9e3"></i>under 55</span><span><i style="background:#a8dcd1"></i>55-64</span>'
+    +'<span><i style="background:#6ec6b5"></i>65-74</span><span><i style="background:#2fae97"></i>75-84</span>'
+    +'<span><i style="background:#0b7a68"></i>85+</span><span>– no audit this month</span>'
     +'<span>blank: not a process of that site</span></div>';
   return anPanel('Process by site','conformity % for each process at each audited site',m.period.label,
     '<table class="an-mx">'+head+body+'</table>'+legend,mx.line);
@@ -434,7 +464,8 @@ function qoqPanel(m){
     +rows+'</tbody></table>';
   return anPanel('Quarter against quarter','the quarter this month sits in, against the one before',q.cur,body,q.line);
 }
-function rankColour(v){ return v==null?'#c9d4d8':v>=85?'#1f9d62':v>=75?'#5cb87f':v>=65?'#e8b83b':v>=55?'#e08a3c':'#d64545'; }
+/* one accent on every bar: the ranking is read from the numbers, not from a colour scale */
+function rankColour(v){ return v==null?'#c9d6da':'#14a38b'; }
 function rankPanel(m){
   const r=m.more.rank;
   if(r.empty) return anPanel('Department ranking across sites','conformity per department this month','','',r.line,true);
@@ -453,12 +484,13 @@ function closurePanel(m){
   const Y=v=>pad.t+(h-pad.t-pad.b)-(v/c.max)*(h-pad.t-pad.b);
   const bars=c.rows.map((r,i)=>{ const x=pad.l+i*bw;
     const wr=(bw-10)*0.44;
-    return '<rect x="'+(x+3).toFixed(1)+'" y="'+Y(r.raised).toFixed(1)+'" width="'+wr.toFixed(1)+'" height="'+Math.max(0,pad.t+(h-pad.t-pad.b)-Y(r.raised)).toFixed(1)+'" fill="#b97a08"/>'
-      +'<rect x="'+(x+5+wr).toFixed(1)+'" y="'+Y(r.closed).toFixed(1)+'" width="'+wr.toFixed(1)+'" height="'+Math.max(0,pad.t+(h-pad.t-pad.b)-Y(r.closed)).toFixed(1)+'" fill="#1f7a55"/>'
+    return '<rect x="'+(x+3).toFixed(1)+'" y="'+Y(r.raised).toFixed(1)+'" width="'+wr.toFixed(1)+'" height="'+Math.max(0,pad.t+(h-pad.t-pad.b)-Y(r.raised)).toFixed(1)+'" fill="#cfe9e3"/>'
+      +'<rect x="'+(x+5+wr).toFixed(1)+'" y="'+Y(r.closed).toFixed(1)+'" width="'+wr.toFixed(1)+'" height="'+Math.max(0,pad.t+(h-pad.t-pad.b)-Y(r.closed)).toFixed(1)+'" fill="#14a38b"/>'
       +'<text class="ax" x="'+(x+bw/2).toFixed(1)+'" y="'+(h-9)+'" text-anchor="middle">'+esc(r.label)+'</text>'
-      +'<text class="ax" x="'+(x+3+wr/2).toFixed(1)+'" y="'+(Y(r.raised)-3).toFixed(1)+'" text-anchor="middle">'+r.raised+'</text>'
-      +'<text class="ax" x="'+(x+5+wr+wr/2).toFixed(1)+'" y="'+(Y(r.closed)-3).toFixed(1)+'" text-anchor="middle">'+r.closed+'</text>'; }).join('');
-  const legend='<div class="an-legend"><span><i style="background:#b97a08"></i>Raised</span><span><i style="background:#1f7a55"></i>Closed</span></div>';
+      +(r.raised?'<text class="ax" x="'+(x+3+wr/2).toFixed(1)+'" y="'+(Y(r.raised)-3).toFixed(1)+'" text-anchor="middle">'+r.raised+'</text>':'')
+      +(r.closed?'<text class="ax" x="'+(x+5+wr+wr/2).toFixed(1)+'" y="'+(Y(r.closed)-3).toFixed(1)+'" text-anchor="middle">'+r.closed+'</text>':'')
+      ; }).join('');
+  const legend='<div class="an-legend"><span><i style="background:#cfe9e3"></i>Raised</span><span><i style="background:#14a38b"></i>Closed</span></div>';
   const body='<svg class="an-svg" viewBox="0 0 '+w+' '+h+'" width="100%" style="height:auto" aria-hidden="true">'+bars+'</svg>'+legend;
   return anPanel('CAR closures over time','corrective actions raised and closed, month by month','6 months',body,c.line);
 }
@@ -506,16 +538,56 @@ function panelFor(key,m){
 }
 function trendPanel(m){
   const a=m.analytics.trend;
-  return '<div class="an-panel"><div class="an-head"><div><h3>Conformity against the target</h3>'
-    +'<span class="an-sub">each month in the window, with the target and the average</span></div>'
-    +(a.avg!=null?'<span class="an-fig">avg '+a.avg+'%</span>':'')+'</div>'
-    +trendSvg(m)+'<p class="an-line">'+esc(a.line)+'</p></div>';
+  let svg=trendSvg(m,CTX==='print'?640:620,CTX==='print'?250:300);
+  /* on the A4 page the chart fills the text column; on screen it is drawn at its own width */
+  if(CTX==='print') svg=svg.replace(/ width="\d+" height="\d+"/,'');
+  return anPanel('Conformity against the target','each month in the window, with the target and the average',
+    a.avg!=null?'avg '+a.avg+'%':'','<div class="chart" data-chart="trend">'+svg+'</div>',a.line);
 }
 
+/* ---------- results by department: the row carries one conclusion ---------- */
+function resBlock(m){
+  const sites=[]; m.rows.forEach(r=>{ if(sites.indexOf(r.site)<0) sites.push(r.site); });
+  return '<div class="res">'+sites.map(sn=>{
+    const v=m.by_site[sn];
+    const rows=m.rows.filter(r=>r.site===sn).slice()
+      .sort((x,z)=>(z.conf==null?-1:z.conf)-(x.conf==null?-1:x.conf));
+    return '<div class="res-site">'
+      +'<div class="res-sh"><span class="n">'+esc(sn)+'</span>'
+      +'<span class="m">'+v.audits+' audit'+(v.audits===1?'':'s')+' · '+v.items+' points</span>'
+      +'<span class="v">'+(v.conf==null?'—':fp(v.conf))+'</span></div>'
+      +rows.map(r=>{
+        const red=!!(r.weak||r.down);
+        const sub=r.conforming+' of '+r.items+' conformed'
+          +(r.minor?' · '+r.minor+' minor':'')+(r.major?' · '+r.major+' major':'');
+        return '<div class="res-row'+(red?' risk':'')+'">'
+          +'<span class="nm">'+esc(r.dept)+'<small>'+esc(sub)+'</small></span>'
+          +'<span class="pts"><b>'+r.items+'</b> pts</span>'
+          +'<span class="track"><i style="width:'+(r.conf||0).toFixed(1)+'%"></i><b class="tick" style="left:'+m.target_pct+'%"></b></span>'
+          +'<span class="val">'+(r.conf==null?'—':fp(r.conf))+'</span>'
+          +'</div>';
+      }).join('')
+      +'</div>';
+  }).join('')+'</div>';
+}
+
+/* ---------- photo evidence: the photos array the app writes on each finding ---------- */
+function photoBlock(m,opts){
+  if(!m.photos||!m.photos.length)
+    return '<p class="say">No photo is attached to any finding in '+esc(m.period.label)+'. Photos are added on the audit form and are kept with the finding.</p>';
+  const max=(opts&&opts.max)||60;
+  const shown=m.photos.slice(0,max);
+  return '<div class="phgrid">'+shown.map(g=>'<figure class="phg"><div class="phim">'
+    +g.photos.map(p=>'<img src="'+p+'" alt="" loading="lazy">').join('')+'</div>'
+    +'<figcaption><b>'+esc(g.point)+'</b><span>'+esc(g.dept)+' · '+esc(g.site)+' · '+esc(dmy(g.date))
+    +(g.car_no?' · '+esc(g.car_no):'')+'</span></figcaption></figure>').join('')+'</div>'
+    +(m.photos.length>shown.length?'<p class="more">'+(m.photos.length-shown.length)+' more findings with photos are not shown here.</p>':'');
+}
 
 /* ---------- the document: only what the reader selected ---------- */
-const ANALYSIS_W={trend:126,split:40,matrix:76,movement:58,repeats:42,ageing:68,bydept:58,
-  plan:66,qoq:50,rank:74,closure:84,sites:58,closeavg:52};
+/* how much of an A4 text column each analysis takes, so a page is filled before another starts */
+const ANALYSIS_H={trend:112,split:48,matrix:64,movement:76,repeats:58,ageing:68,bydept:68,
+  plan:54,qoq:60,rank:84,closure:64,sites:54,closeavg:54,photos:132};
 
 function stripHead(html){
   const at=html.indexOf('<div class="an-head">');
@@ -531,13 +603,16 @@ function stripHead(html){
 }
 function analysisPagesFor(m){
   const sel=m.sections||{};
-  const units=(M.SECTIONS||[]).filter(x=>x.group==='Analyses'&&sel[x.k]);
+  const tabs=(M.TABS||[]).map(t=>t.k);
+  const tabLabel={}; (M.TABS||[]).forEach(t=>tabLabel[t.k]=t.label);
+  const units=(M.SECTIONS||[]).filter(x=>x.group==='Analyses'&&sel[x.k])
+    .sort((a,b)=>tabs.indexOf(a.tab)-tabs.indexOf(b.tab));
   const pages=[]; let cur=[],h=0;
-  const BUDGET=212;
+  const BUDGET=246;
   units.forEach(u=>{
-    const w=(ANALYSIS_W[u.k]||70)+5;
-    if(cur.length&&h+w>BUDGET){ pages.push(cur); cur=[]; h=0; }
-    cur.push(u); h+=w;
+    const hh=ANALYSIS_H[u.k]||72;
+    if(cur.length&&h+hh>BUDGET){ pages.push(cur); cur=[]; h=0; }
+    cur.push(u); h+=hh;
   });
   if(cur.length) pages.push(cur);
   return pages.map(group=>{
@@ -546,23 +621,28 @@ function analysisPagesFor(m){
     let title='';
     if(one){ const mm=htmls[0].match(/<h3>([\s\S]*?)<\/h3>/); if(mm) title=mm[1]; }
     const body=one?stripHead(htmls[0]):htmls.join('');
-    return page(m,0,'Analysis',title,'',body);
+    return page(m,0,tabLabel[group[0].tab]||'Analysis',title,'',body);
   });
 }
 
 function documentHtml(m){
   const sel=m.sections||M.resolveSections(null);
-  let pages=[cover(m),summary(m)].concat(analysisPagesFor(m));
+  CTX='print';
+  let pages=[cover(m),summary(m)];
   if(sel.res) pages.push(departments(m));
   if(sel.maj) pages=pages.concat(majors(m));
   if(sel.min) pages=pages.concat(minors(m));
+  pages=pages.concat(analysisPagesFor(m));
   if(sel.cars) pages.push(cars(m));
   if(sel.cmp) pages.push(comparison(m));
+  if(sel.photos) pages.push(photosPage(m));
   pages.push(read(m));
   /* the footer number comes from the page's place in the document, so adding a page
      never leaves two pages numbered the same */
   const numbered=pages.map((p,i)=>p.replace(/<span class="pnum">\d+<\/span>/,'<span class="pnum">'+(i+1)+'</span>'));
-  return '<div class="rep-doc">'+numbered.join('')+'</div>';
+  const html='<div class="rep-doc">'+numbered.join('')+'</div>';
+  CTX='screen';
+  return html;
 }
 
 function render(m){
@@ -584,5 +664,5 @@ function printReport(m){
   setTimeout(()=>{ try{ window.print(); }catch(e){} setTimeout(restore,60000); },60);
 }
 
-window.MonthlyReportPrint=Object.assign(window.MonthlyReportPrint||{},{panelFor,planPanel,qoqPanel,rankPanel,closurePanel,sitesPanel,closeavgPanel,cover,summary,departments,majors,minors,cars,comparison,read,analysisPages,document,render,printReport,page,esc,bar,trendSvg,splitPanel,matrixPanel,movementPanel,repeatsPanel,ageingPanel,byDeptPanel});
+window.MonthlyReportPrint=Object.assign(window.MonthlyReportPrint||{},{resBlock,photoBlock,photosPage,panelFor,planPanel,qoqPanel,rankPanel,closurePanel,sitesPanel,closeavgPanel,cover,summary,departments,majors,minors,cars,comparison,read,analysisPages,document,render,printReport,page,esc,bar,trendSvg,splitPanel,matrixPanel,movementPanel,repeatsPanel,ageingPanel,byDeptPanel});
 })();
