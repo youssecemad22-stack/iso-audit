@@ -566,16 +566,16 @@ function dashView(){
     return `<div class="mx-wrap"><div class="mx ${gcols.length<=8?'mx-horiz':''}" style="--mx-n:${gcols.length}">
       <div class="mx-h"></div>${gcols.map(c=>`<div class="mx-h" title="${esc(c.name)}">${esc(procLabel(c))}</div>`).join('')}
       ${gsites.map(r=>`<div class="mx-l">${esc(shortSite(r))}</div>${gcols.map(c=>{
-        if(c.site_ids&&!c.site_ids.includes(r.id)) return `<div class="mx-c off"></div>`;
+        if(c.site_ids&&!c.site_ids.includes(r.id)) return `<div class="mx-c off" title="Not a process of this site"></div>`;
         const v=cellOf(c,r);
-        return v==null?`<div class="mx-c na" title="No audit in ${esc(PL(cur))}">·</div>`
-          :`<div class="mx-c" style="background:${cellColor(v)}" title="${esc(c.name)} at ${esc(r.name)}: ${v}%">${v}</div>`;
+        return v==null?`<div class="mx-c na" title="No audit in ${esc(PL(cur))}">–</div>`
+          :`<div class="mx-c${v>=55&&v<85?' dk':''}" style="background:${cellColor(v)}" title="${esc(c.name)} at ${esc(r.name)}: ${v}%">${v}</div>`;
       }).join('')}`).join('')}
     </div></div>`;
   };
   const depGrid=(mCols.length&&mRows.length)?`<div class="mx-wrap"><div class="mx mx-dep" style="--mx-n:${mCols.length};grid-template-columns:150px repeat(${mCols.length},minmax(26px,1fr))">
       <div class="mx-h"></div>${mCols.map(c=>`<div class="mx-h" title="${esc(c.name)}">${esc(mHead(c))}</div>`).join('')}
-      <div class="mx-l">${esc(mRows[0].name)}</div>${mCols.map(c=>{ const v=mCell(mRows[0],c); return v==null?`<div class="mx-c na" title="No audit in ${esc(PL(cur))}">·</div>`:`<div class="mx-c" style="background:${cellColor(v)}" title="${esc(mTitle(mRows[0],c))}${v}%">${v}</div>`; }).join('')}
+      <div class="mx-l">${esc(mRows[0].name)}</div>${mCols.map(c=>{ const v=mCell(mRows[0],c); return v==null?`<div class="mx-c na" title="No audit in ${esc(PL(cur))}">–</div>`:`<div class="mx-c${v>=55&&v<85?' dk':''}" style="background:${cellColor(v)}" title="${esc(mTitle(mRows[0],c))}${v}%">${v}</div>`; }).join('')}
     </div></div>`:'';
   const groupGrids = gInScope.map(g=>{ const grid=gridFor(mSites.filter(s=>siteGroupId(s)===g)); return grid?`${showGrpHead?`<div class="mx-g">${esc(GRP_NAME[g])}</div>`:''}${grid}`:''; }).join('');
   const siteStat=mSites.map(s=>({name:shortSite(s),v:(()=>{ const fs=curF.filter(f=>{const a=auditById.get(f.audit_id); return a&&a.site_id===s.id;}); return fs.length?scOf(fs):null; })()})).filter(x=>x.v!=null);
@@ -592,9 +592,10 @@ function dashView(){
   const depClause=!depLow?'':(depLow.names.length===1?`${depLow.names[0]} is the weakest process`:`${listNames(depLow.names)} are level at the bottom on ${depLow.v}%`);
   const bothTied=siteLow&&depLow&&siteLow.names.length>1&&depLow.names.length>1&&siteLow.v===depLow.v;
   /* nothing on screen to compare: the conclusion line says it, so the card holds no repeated sentence */
-  const matrixHtml = depSel ? (depGrid||`<div class="empty">${NOAUD}.</div>`)
+  const mxLegend=`<div class="mx-lg"><span>Conformity</span><i style="background:#d64545"></i><i style="background:#e08a3c"></i><i style="background:#e8b83b"></i><i style="background:#5cb87f"></i><i style="background:#1f9d62"></i><span>low to high</span><span class="mx-lg-s"></span><span class="mx-lg-na"></span><span>no audit in ${esc(PL(cur))}</span></div>`;
+  const matrixHtml = depSel ? (depGrid?depGrid+mxLegend:'')
     : !scoredCells ? ''
-    : groupGrids || `<div class="empty">${NOAUD}.</div>`;
+    : groupGrids ? groupGrids+mxLegend : '';
   const sitesWithData=siteStat;
   const matrixLine = !hasAudit ? NOAUD+'.'
     : !scoredCells ? `No process has an audit in ${PL(cur)}, so there is nothing to compare.`
@@ -628,7 +629,7 @@ function dashView(){
         <div class="mv-t"><div class="mv-z"></div>
           <div class="mv-b ${pos?'pos':'neg'}" style="${pos?`left:50%;width:${w}%`:`right:50%;width:${w}%`}"></div></div>
         <span class="mv-v ${pos?'up':'down'}">${m.delta>0?'+':''}${m.delta}</span></div>`;}).join('')}</div>${mvHidden>0?`<div class="more">${mvHidden} more not shown</div>`:''}`
-    :(hasAudit?'':`<div class="empty">${NOAUD}.</div>`);
+    :'';
   const gains=mvAll.filter(m=>m.delta>0).length, falls=mvAll.filter(m=>m.delta<0).length;
   const pl=(n)=>mvUnit+(n===1?'':'s');
   const mvLine = mv.length
@@ -637,20 +638,26 @@ function dashView(){
       : `None up, ${falls} ${pl(falls)} down since ${PS(prev)}.`)
     : (hasAudit?`No ${mvUnit} has audits in both periods.`:NOAUD+'.');
 
+  /* one header shape for every panel: what it is, what it shows, and its figure */
+  const cardHead=(title,sub,ct)=>`<div class="ch"><div class="ch-l"><h2>${title}</h2><span class="chs">${sub}</span></div><span class="ct">${ct||''}</span></div>`;
+
   /* CAR health */
   const closedAll=sc.cars.filter(c=>c.close_date&&c.close_date<=refDate&&c.close_date.slice(0,4)===String(yr)).length;
   const age=openNow.map(c=>c.date_raised?dashDays(c.date_raised,refDate):0);
   const bands=[['0–30',age.filter(d=>d<=30).length],['31–60',age.filter(d=>d>30&&d<=60).length],['61–90',age.filter(d=>d>60&&d<=90).length],['90+',age.filter(d=>d>90).length]];
   const bandMax=Math.max(1,...bands.map(b=>b[1]));
   const ageHtml=`<div class="ag">${bands.map(([l,n])=>`<div class="ag-r"><span class="ag-l">${l}d</span><div class="ag-b"><i class="${n?'on':''}" style="width:${n/bandMax*100}%"></i></div><b>${n}</b></div>`).join('')}</div>`;
-  const carLine = overNow.length?`${overNow.length} of ${openNow.length} open CAR${openNow.length===1?'':'s'} ${openNow.length===1?'is':'are'} past due.`:`No CAR is past due.`;
+  const noCars=!openNow.length&&!closedAll;
+  const carLine = noCars?`No CAR is open and none has closed in ${yr}.`
+    : overNow.length?`${overNow.length} of ${openNow.length} open CAR${openNow.length===1?'':'s'} ${openNow.length===1?'is':'are'} past due.`
+    : openNow.length?'No CAR is past due.':'No CAR is open.';
 
   /* repeats: ranked bars */
   const top=repsNow.slice(0,5);
   const repHidden=Math.max(0,repsNow.length-top.length);
   const repHtml=top.length?`<div class="rp one">${top.map(r=>`<div class="rp-r"><div class="rp-l" title="${esc(r.text)}">${esc(clip(r.text,64))}</div>
       <div class="rp-b">${[0,1,2,3,4].map(i=>`<i class="${i<r.quarters.length?'on':''}"></i>`).join('')}</div>
-      <b>${r.quarters.length}${kind==='m'?'m':'q'}</b></div>`).join('')}</div>${repHidden?`<div class="more">${repHidden} more not shown</div>`:''}`:`<div class="empty">${hasAudit?'No repeated finding':NOAUD}.</div>`;
+      <b>${r.quarters.length}${kind==='m'?'m':'q'}</b></div>`).join('')}</div>${repHidden?`<div class="more">${repHidden} more not shown</div>`:''}`:'';
   const repLine = repsNow.length
     ? `${repsNow.length} finding${repsNow.length===1?'':'s'} repeat${repsNow.length===1?'s':''}; ${top[0].quarters.length} ${kind==='m'?'months':'quarters'} for the worst.`
     : (hasAudit?`No finding repeats across ${kind==='m'?'months':'quarters'}.`:NOAUD+'.');
@@ -666,7 +673,7 @@ function dashView(){
   const cdTop=carDep.slice(0,6), cdHidden=carDep.length-cdTop.length, cdMax=Math.max(1,...carDep.map(d=>d.n));
   const cdHtml=cdTop.length
     ? `<div class="cdp"><div class="cdp-h"><span>Department</span><span></span><span>open</span><span>oldest</span></div>${cdTop.map(d=>`<div class="cdp-r"><div class="cdp-l" title="${esc(d.name)}">${esc(clip(d.name,28))}</div><div class="cdp-b"><i style="width:${(d.n/cdMax*100).toFixed(0)}%"></i></div><b>${d.n}</b><span class="cdp-a">${d.oldest}d</span></div>`).join('')}</div>${cdHidden?`<div class="more">${cdHidden} more not shown</div>`:''}`
-    : `<div class="empty">No open CAR.</div>`;
+    : '';
   const cdOldest=carDep.length?Math.max(...carDep.map(d=>d.oldest)):null;
   const cdOldDept=carDep.slice().sort((a,b)=>b.oldest-a.oldest)[0];
   const cdUnc=uncOpenCars?` ${uncOpenCars} open CAR${uncOpenCars===1?'':'s'} ${uncOpenCars===1?'has':'have'} no classification recorded, so ${uncOpenCars===1?'it is':'they are'} counted in the open total but in neither Minor nor Major.`:'';
@@ -698,20 +705,19 @@ function dashView(){
 
   const restBlocks = hasAudit ? `
   <div class="drow r3">
-    <div class="card"><div class="ch"><h2>${depSel?'Department by site':'Process by site'}</h2><span class="ct"><span class="only-d">conformity %</span><span class="only-m">conformity %</span></span></div>${matrixHtml}<p class="cline">${esc(matrixLine)}</p></div>
-    <div class="card"><div class="ch"><h2>Movement since ${PS(prev)}</h2><span class="ct">pts</span></div>${mvHtml}<p class="cline">${esc(mvLine)}</p></div>
+    <div class="card${matrixHtml?'':' card-empty'}">${cardHead(depSel?'Department by site':'Process by site',depSel?'conformity % for this department':'conformity % by process and site','')}${matrixHtml}<p class="cline">${esc(matrixLine)}</p></div>
+    <div class="card${mv.length?'':' card-empty'}">${cardHead(`Movement since ${PS(prev)}`,'points gained or lost','pts')}${mvHtml}<p class="cline">${esc(mvLine)}</p></div>
   </div>
 
   <div class="drow r3">
-    <div class="card"><div class="ch"><h2>Repeat findings</h2><span class="ct">${kind==='m'?'months':'quarters'} failed</span></div>${repHtml}<p class="cline">${esc(repLine)}</p></div>
-    <div class="card"><div class="ch"><h2>Open CARs by department</h2><span class="ct">${openNow.length} open</span></div>${cdHtml}<p class="cline">${esc(cdLine)}</p></div>
+    <div class="card${top.length?'':' card-empty'}">${cardHead('Repeat findings','findings failing more than once',`${kind==='m'?'months':'quarters'} failed`)}${repHtml}<p class="cline">${esc(repLine)}</p></div>
+    <div class="card${cdTop.length?'':' card-empty'}">${cardHead('Open CARs by department','who holds them, and how long',`${openNow.length} open`)}${cdHtml}<p class="cline">${esc(cdLine)}</p></div>
   </div>`
   : `
   <div class="drow r3">
-  <div class="card"><div class="ch"><h2>${depSel?'Department by site':'Process by site'}</h2><span class="ct">${PL(cur)}</span></div>
-    <div class="empty">No audit in ${PL(cur)}, so no ${depSel?'site':'process'} view, movement or repeat finding.</div>
-    <p class="cline">Pick a ${kind==='m'?'month':'quarter'} that has an audit.</p></div>
-  <div class="card"><div class="ch"><h2>Open CARs by department</h2><span class="ct">${openNow.length} open</span></div>${cdHtml}<p class="cline">${esc(cdLine)}</p></div>
+  <div class="card card-empty">${cardHead(depSel?'Department by site':'Process by site',PL(cur),'')}
+    <p class="cline">No audit in ${PL(cur)}, so no ${depSel?'site':'process'} view, movement or repeat finding. Pick a ${kind==='m'?'month':'quarter'} that has an audit.</p></div>
+  <div class="card${cdTop.length?'':' card-empty'}">${cardHead('Open CARs by department','who holds them, and how long',`${openNow.length} open`)}${cdHtml}<p class="cline">${esc(cdLine)}</p></div>
   </div>`;
 
   return layout(`
@@ -723,12 +729,12 @@ function dashView(){
   ${showBand?bandHtml:`<div class="kgrid">${tiles}</div>`}
 
   <div class="drow r2">
-    <div class="card"><div class="ch"><h2>Conformity by ${kind==='m'?'month':'quarter'}</h2><span class="ct">${hasAudit&&avg!=null?`avg ${avg}%`:''}</span></div>
-      ${hasAudit?lineSvg(shown,CW,CH,avg,kind==='m'?'months':'quarters',target):`<div class="empty">${NOAUD}.</div>`}<p class="cline">${esc(trendLine)}</p></div>
-    <div class="card"><div class="ch"><h2>CAR health</h2><span class="ct">${closedAll} closed in ${yr}</span></div>
-      <div class="carh">${donutSvg(openNow.length,closedAll,102)}
+    <div class="card${hasAudit?'':' card-empty'}">${cardHead(`Conformity by ${kind==='m'?'month':'quarter'}`,'conformity against the target',hasAudit&&avg!=null?`avg ${avg}%`:'')}
+      ${hasAudit?lineSvg(shown,CW,CH,avg,kind==='m'?'months':'quarters',target):''}<p class="cline">${esc(trendLine)}</p></div>
+    <div class="card${noCars?' card-empty':''}">${cardHead('CAR health','open, closed, and how long they wait',noCars?'':`${closedAll} closed in ${yr}`)}
+      ${noCars?'':`<div class="carh">${donutSvg(openNow.length,closedAll,102)}
         <div class="carh-r"><div class="lg"><i style="background:var(--grn)"></i>Closed ${closedAll}</div><div class="lg"><i style="background:var(--amb)"></i>Open ${openNow.length}</div>
-        ${ageHtml}</div></div><p class="cline">${esc(carLine)}</p></div>
+        ${ageHtml}</div></div>`}<p class="cline">${esc(carLine)}</p></div>
   </div>
 
   ${restBlocks}`);
