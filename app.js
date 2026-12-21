@@ -1160,13 +1160,29 @@ const curVer=id=>((S.docs&&S.docs.vers)||[]).find(v=>v.document_id===id);
 const DOC_Q={};
 const DOC_FOLD_KEY='doc_folders';
 const docFolderNameOf=code=>{ const m=String(code||'').match(/^(.*?)-\d+-/); return m?String(m[1]).trim():''; };
-function docFolderDefs(){ const out=[], seen={}; ((S.docFolders)||[]).forEach(f=>{ const nm=typeof f==='string'?f:(f&&f.name); if(!nm) return; const k=String(nm).toLowerCase(); if(seen[k]) return; seen[k]=1; out.push({name:String(nm),aliases:((f&&f.aliases)||[]).map(String)}); ((f&&f.aliases)||[]).forEach(a=>{seen[String(a).toLowerCase()]=1;}); }); ((S.docs&&S.docs.docs)||[]).forEach(d=>{ const nm=docFolderNameOf(d.code); if(!nm) return; const k=nm.toLowerCase(); if(seen[k]) return; seen[k]=1; out.push({name:nm,aliases:[]}); }); return out; }
-function docFolderOf(d){ const code=String((d&&d.code)||''); let best=null; docFolderDefs().forEach(f=>{ [f.name].concat(f.aliases||[]).forEach(p=>{ if(p&&code.toLowerCase().indexOf(String(p).toLowerCase()+'-')===0){ if(!best||String(p).length>best.p.length) best={f:f,p:String(p)}; } }); }); if(best) return best.f; const nm=docFolderNameOf(code); return {name:nm||'Unfiled',aliases:[]}; }
+const DOC_FOLDERS_DEFAULT=['Galleria40','Electra','Edge','Edge KSA'];
+function docFolderDefs(){ const out=[], seen={}; ((S.docFolders)||[]).forEach(f=>{ const nm=typeof f==='string'?f:(f&&f.name); if(!nm) return; const k=String(nm).toLowerCase(); if(seen[k]) return; seen[k]=1; out.push({name:String(nm),aliases:((f&&f.aliases)||[]).map(String)}); }); if(!out.length){ return DOC_FOLDERS_DEFAULT.map(n=>({name:n,aliases:[]})); } return out; }
+function docFolderMap(){ const m=S.docFolderMap; return (m&&typeof m==='object')?m:{}; }
+function docFolderSaveMap(id,name){ const m=Object.assign({},docFolderMap()); m[id]=name; S.docFolderMap=m; try{ return DB.setSetting('doc_folder_map',JSON.stringify(m)); }catch(e){ return Promise.resolve(null); } }
+function docFolderOf(d){ const defs=docFolderDefs(); if(!defs.length) return null;
+  const saved=docFolderMap()[d&&d.id]; if(saved){ const hit=defs.filter(f=>f.name===saved)[0]; if(hit) return hit; }
+  const code=String((d&&d.code)||''); let best=null;
+  defs.forEach(f=>{ [f.name].concat(f.aliases||[]).forEach(p=>{ if(p&&code.toLowerCase().indexOf(String(p).toLowerCase()+'-')===0){ if(!best||String(p).length>best.p.length) best={f:f,p:String(p)}; } }); });
+  return best?best.f:defs[0]; }
 function docFolderPick(){ const fs=docFolderDefs(); const want=String(S.filters.folder||''); return fs.filter(f=>f.name===want)[0]||fs[0]||null; }
 function docFolderMaxSerial(def){ if(!def) return 0; const pre=[def.name].concat(def.aliases||[]); let mx=0; ((S.docs&&S.docs.docs)||[]).forEach(d=>{ const c=String(d.code||''); pre.forEach(p=>{ const m=c.match(new RegExp('^'+String(p).replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'-(\\d+)-')); if(m){ const n=+m[1]; if(n>mx) mx=n; } }); }); return mx; }
 function docFolderNext(def,dateISO){ if(!def) return ''; return def.name+'-'+(docFolderMaxSerial(def)+1)+'-'+dateISO; }
 function docFoldersSave(list){ S.docFolders=list; return DB.setSetting(DOC_FOLD_KEY,JSON.stringify(list)); }
-function loadDocs(){ return DB.docsLoad().then(r=>{ S.docs=r; if(S.docFolders==null){ return DB.getSetting(DOC_FOLD_KEY).then(raw=>{ try{ S.docFolders=raw?JSON.parse(raw):[]; }catch(e){ S.docFolders=[]; } return r; },()=>{ S.docFolders=[]; return r; }); } return r; }); }
+function loadDocs(){ return DB.docsLoad().then(r=>{ S.docs=r;
+  const readFolders=()=>DB.getSetting(DOC_FOLD_KEY).then(raw=>{ try{ S.docFolders=raw?JSON.parse(raw):null; }catch(e){ S.docFolders=null; } return raw; },()=>{ S.docFolders=null; return null; });
+  const readMap=()=>DB.getSetting('doc_folder_map').then(raw=>{ try{ S.docFolderMap=raw?JSON.parse(raw):{}; }catch(e){ S.docFolderMap={}; } },()=>{ S.docFolderMap={}; });
+  const prep=S.docFolders==null?readFolders():Promise.resolve(S.docFolders);
+  return Promise.all([prep,readMap()]).then(()=>{
+    /* a folder list that was never written gets the four series he expects, and a folder left over from the old prefix rule is dropped */
+    const seeded=!Array.isArray(S.docFolders)||!S.docFolders.length;
+    if(seeded){ S.docFolders=DOC_FOLDERS_DEFAULT.map(n=>({name:n,aliases:[]})); try{ docFoldersSave(S.docFolders); }catch(e){} }
+    else { const kept=S.docFolders.filter(f=>{ const nm=typeof f==='string'?f:f.name; if(String(nm)!=='Raya View') return true; return ((S.docs&&S.docs.docs)||[]).some(d=>docFolderMap()[d.id]===nm); }); if(kept.length!==S.docFolders.length){ S.docFolders=kept; try{ docFoldersSave(kept); }catch(e){} } }
+    return r; }); }); }
 window.__docFileInfo=function(){ const i=document.getElementById('dFile'), box=document.getElementById('dFileInfo'); if(!i||!box) return; const f=i.files&&i.files[0]; if(!f){ box.style.display='none'; box.innerHTML=''; return; } const kb=f.size<1048576?(Math.max(1,Math.round(f.size/1024))+' KB'):((f.size/1048576).toFixed(1)+' MB'); box.style.display='block'; box.innerHTML='<b style="color:var(--ink)">'+esc(f.name)+'</b> · '+kb+' <button class="btn sec sm" type="button" onclick="window.__docFileClear()" style="margin-inline-start:10px">Remove</button>'; };
 window.__docFileClear=function(){ const i=document.getElementById('dFile'); if(i){ i.value=''; } window.__docFileInfo(); };
 window.__docFileDrop=function(ev){ ev.preventDefault(); const w=document.getElementById('dFileWrap'); if(w) w.style.borderColor=''; const i=document.getElementById('dFile'); if(!i) return; const f=ev.dataTransfer&&ev.dataTransfer.files&&ev.dataTransfer.files[0]; if(!f) return; try{ const dt=new DataTransfer(); dt.items.add(f); i.files=dt.files; }catch(e){} window.__docFileInfo(); };
@@ -1794,6 +1810,7 @@ document.addEventListener('click',async e=>{
       const m={site_id:sid,code,title,doc_type:'letter',department:dept,document_date:ddate,status:'Created',created_by:by,file_state:file?'present':'none'};
       const vm=file?{version:'1.0',effective_date:null,change_note:'Created with the document',uploaded_by:by}:null;
       const d=await DB.docCreate(m,vm,file);
+      try{ await docFolderSaveMap(d.id,def.name); }catch(e){}
       S.docs=await DB.docsLoad(); S.docForm=null; S.err=''; S.busy=false; toast('Created '+code); location.hash='#/docs/'+d.id; render(); return;
     }catch(er){ S.err=/duplicate|unique/i.test((er&&er.message)||'')?'That code was taken a moment ago - press Create again':(er&&er.message)||String(er); }
     S.busy=false; render(); }
