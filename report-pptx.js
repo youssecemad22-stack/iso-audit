@@ -651,7 +651,9 @@ function build(m){
   if(sel.min){ const mn=m.minors.length?Math.ceil(m.minors.length/21):1; minors(pptx,m,n); n+=mn; }
   if(sel.cars){ cars(pptx,m,n); n++; }
   if(sel.cmp){ comparison(pptx,m,n); n++; }
-  if(sel.photos){ analysisPhotos(pptx,m,n); n++; }
+  /* the photo slide prints only when there is a real photograph to show: an
+     empty state belongs in the app's picker, not in a document he sends out */
+  if(sel.photos&&m.photos&&m.photos.length){ analysisPhotos(pptx,m,n); n++; }
   read(pptx,m,n);
   return pptx;
 }
