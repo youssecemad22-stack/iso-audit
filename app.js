@@ -179,11 +179,14 @@ if (CFG.mode === 'demo') {
   DB.remove=async(tb,id)=>{await api('/rest/v1/'+tb+'?id=eq.'+id,{method:'DELETE'});};
   DB.createUser=async(u)=>api('/rest/v1/rpc/admin_create_user',{method:'POST',body:JSON.stringify({p_email:u.email,p_name:u.full_name,p_password:u.password,p_role:u.role,p_site:u.site_id,p_dept:u.department_id})});
   DB.docsLoad=async()=>{ const [docs,vers]=await Promise.all([api('/rest/v1/documents?select=*&order=code.asc&limit=5000'),api('/rest/v1/document_versions?select=*&order=id.desc&limit=10000')]); return {docs,vers}; };
-  const upl=async(siteId,file)=>{ const safe=file.name.replace(/[^A-Za-z0-9._-]+/g,'_').slice(-80); const path=siteId+'/'+Date.now()+'-'+safe; await api('/storage/v1/object/site-docs/'+path,{method:'POST',body:file,headers:{'Content-Type':file.type||'application/octet-stream'}}); return path; };
-  const rmf=async p=>{ try{ await api('/storage/v1/object/site-docs/'+p,{method:'DELETE'}); }catch(_){} };
-  DB.verAdd=async(doc,vm,file)=>{ const path=await upl(doc.site_id,file); try{ return (await api('/rest/v1/document_versions',{method:'POST',headers:{Prefer:'return=representation'},body:JSON.stringify(Object.assign({},vm,{document_id:doc.id,site_id:doc.site_id,file_path:path,file_name:file.name,file_size:file.size,mime_type:file.type||null}))}))[0]; }catch(e){ await rmf(path); throw e; } };
+  const encPath=p=>String(p==null?'':p).split('/').map(encodeURIComponent).join('/');
+  const upl=async(siteId,code,file)=>{ const dir=String(siteId)+'/'+String(code||Date.now()); let nm=String((file&&file.name)||'file'); let path=dir+'/'+nm;
+    if(((S.docs&&S.docs.vers)||[]).some(v=>String(v.file_path)===path)){ nm=Date.now()+'-'+nm; path=dir+'/'+nm; }
+    await api('/storage/v1/object/site-docs/'+encPath(path),{method:'POST',body:file,headers:{'Content-Type':(file&&file.type)||'application/octet-stream'}}); return path; };
+  const rmf=async p=>{ try{ await api('/storage/v1/object/site-docs/'+encPath(p),{method:'DELETE'}); }catch(_){} };
+  DB.verAdd=async(doc,vm,file)=>{ const path=await upl(doc.site_id,doc.code,file); try{ return (await api('/rest/v1/document_versions',{method:'POST',headers:{Prefer:'return=representation'},body:JSON.stringify(Object.assign({},vm,{document_id:doc.id,site_id:doc.site_id,file_path:path,file_name:file.name,file_size:file.size,mime_type:file.type||null}))}))[0]; }catch(e){ await rmf(path); throw e; } };
   DB.docCreate=async(m,vm,file)=>{ let d; try{ d=(await api('/rest/v1/documents',{method:'POST',headers:{Prefer:'return=representation'},body:JSON.stringify(Object.assign({status:'draft'},m))}))[0]; }catch(e){ throw new Error(/duplicate|unique/i.test(e.message)?'This code already exists for this site':e.message); } if(file&&vm){ try{ await DB.verAdd(d,vm,file); }catch(e){ try{ await api('/rest/v1/documents?id=eq.'+d.id,{method:'DELETE'}); }catch(_){} throw e; } } return d; };
-  DB.fileOpen=async(v)=>{ const w=window.open('','_blank'); try{ const r=await api('/storage/v1/object/sign/site-docs/'+v.file_path,{method:'POST',body:JSON.stringify({expiresIn:120})}); const u=URL_+'/storage/v1'+r.signedURL; if(w) w.location.href=u; else location.href=u; }catch(e){ if(w) w.close(); throw e; } };
+  DB.fileOpen=async(v)=>{ const w=window.open('','_blank'); try{ const r=await api('/storage/v1/object/sign/site-docs/'+encPath(v.file_path),{method:'POST',body:JSON.stringify({expiresIn:120})}); const u=URL_+'/storage/v1'+r.signedURL; if(w) w.location.href=u; else location.href=u; }catch(e){ if(w) w.close(); throw e; } };
   DB.docDelete=async(d,vers)=>{ await api('/rest/v1/documents?id=eq.'+d.id,{method:'DELETE'}); for(const v of vers) await rmf(v.file_path); };
   DB.setPassword=async(id,pw)=>api('/rest/v1/rpc/admin_set_password',{method:'POST',body:JSON.stringify({p_user:id,p_password:pw})});
   /* shared settings (the conformity target). Reads are open to signed-in users; writes are limited by RLS to the owner. */
@@ -1155,27 +1158,59 @@ const DOC_ENTITY=n=>{const v=String(n||'').trim(); if(/^electra/i.test(v))return
 const DOC_NEXT=(docs,ent,dateISO)=>{const re=new RegExp('^'+String(ent).replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'-(\\d+)-'); let mx=0; (docs||[]).forEach(d=>{const m=String(d.code||'').match(re); if(m){const n=+m[1]; if(n>mx)mx=n;}}); return ent+'-'+(mx+1)+'-'+dateISO;};
 const curVer=id=>((S.docs&&S.docs.vers)||[]).find(v=>v.document_id===id);
 const DOC_Q={};
+const DOC_FOLD_KEY='doc_folders';
+const docFolderNameOf=code=>{ const m=String(code||'').match(/^(.*?)-\d+-/); return m?String(m[1]).trim():''; };
+function docFolderDefs(){ const out=[], seen={}; ((S.docFolders)||[]).forEach(f=>{ const nm=typeof f==='string'?f:(f&&f.name); if(!nm) return; const k=String(nm).toLowerCase(); if(seen[k]) return; seen[k]=1; out.push({name:String(nm),aliases:((f&&f.aliases)||[]).map(String)}); ((f&&f.aliases)||[]).forEach(a=>{seen[String(a).toLowerCase()]=1;}); }); ((S.docs&&S.docs.docs)||[]).forEach(d=>{ const nm=docFolderNameOf(d.code); if(!nm) return; const k=nm.toLowerCase(); if(seen[k]) return; seen[k]=1; out.push({name:nm,aliases:[]}); }); return out; }
+function docFolderOf(d){ const code=String((d&&d.code)||''); let best=null; docFolderDefs().forEach(f=>{ [f.name].concat(f.aliases||[]).forEach(p=>{ if(p&&code.toLowerCase().indexOf(String(p).toLowerCase()+'-')===0){ if(!best||String(p).length>best.p.length) best={f:f,p:String(p)}; } }); }); if(best) return best.f; const nm=docFolderNameOf(code); return {name:nm||'Unfiled',aliases:[]}; }
+function docFolderPick(){ const fs=docFolderDefs(); const want=String(S.filters.folder||''); return fs.filter(f=>f.name===want)[0]||fs[0]||null; }
+function docFolderMaxSerial(def){ if(!def) return 0; const pre=[def.name].concat(def.aliases||[]); let mx=0; ((S.docs&&S.docs.docs)||[]).forEach(d=>{ const c=String(d.code||''); pre.forEach(p=>{ const m=c.match(new RegExp('^'+String(p).replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'-(\\d+)-')); if(m){ const n=+m[1]; if(n>mx) mx=n; } }); }); return mx; }
+function docFolderNext(def,dateISO){ if(!def) return ''; return def.name+'-'+(docFolderMaxSerial(def)+1)+'-'+dateISO; }
+function docFoldersSave(list){ S.docFolders=list; return DB.setSetting(DOC_FOLD_KEY,JSON.stringify(list)); }
+function loadDocs(){ return DB.docsLoad().then(r=>{ S.docs=r; if(S.docFolders==null){ return DB.getSetting(DOC_FOLD_KEY).then(raw=>{ try{ S.docFolders=raw?JSON.parse(raw):[]; }catch(e){ S.docFolders=[]; } return r; },()=>{ S.docFolders=[]; return r; }); } return r; }); }
+window.__docFileInfo=function(){ const i=document.getElementById('dFile'), box=document.getElementById('dFileInfo'); if(!i||!box) return; const f=i.files&&i.files[0]; if(!f){ box.style.display='none'; box.innerHTML=''; return; } const kb=f.size<1048576?(Math.max(1,Math.round(f.size/1024))+' KB'):((f.size/1048576).toFixed(1)+' MB'); box.style.display='block'; box.innerHTML='<b style="color:var(--ink)">'+esc(f.name)+'</b> · '+kb+' <button class="btn sec sm" type="button" onclick="window.__docFileClear()" style="margin-inline-start:10px">Remove</button>'; };
+window.__docFileClear=function(){ const i=document.getElementById('dFile'); if(i){ i.value=''; } window.__docFileInfo(); };
+window.__docFileDrop=function(ev){ ev.preventDefault(); const w=document.getElementById('dFileWrap'); if(w) w.style.borderColor=''; const i=document.getElementById('dFile'); if(!i) return; const f=ev.dataTransfer&&ev.dataTransfer.files&&ev.dataTransfer.files[0]; if(!f) return; try{ const dt=new DataTransfer(); dt.items.add(f); i.files=dt.files; }catch(e){} window.__docFileInfo(); };
+window.__docPrev=function(){ const sel=document.getElementById('dFolder'), out=document.getElementById('dPrev'); if(!sel||!out) return; const def=docFolderDefs().filter(f=>f.name===sel.value)[0]; const dt=(document.getElementById('dDate')||{}).value||today(); out.textContent=docFolderNext(def,dt); };
 function docsSid(){ const sites=docSites(); let sid=+(S.filters.site||0); if(!sites.find(x=>x.id===sid)) sid=sites[0]&&sites[0].id; return sid; }
-function docFormNew(sid){
-  const site=(scopedSites().find(x=>x.id===sid)||{});
-  const ent=DOC_ENTITY(site.name);
-  const preview=DOC_NEXT((S.docs&&S.docs.docs)||[],ent,today());
-  const known=[...new Set(((S.docs&&S.docs.docs)||[]).filter(d=>d.site_id===sid).map(d=>d.department).filter(Boolean))].sort();
+function docFormNew(folder){
+  const def=folder||docFolderPick()||{name:'',aliases:[]};
+  const folders=docFolderDefs();
+  const preview=docFolderNext(def,today());
+  const known=[...new Set(((S.docs&&S.docs.docs)||[]).map(d=>d.department).filter(Boolean))].sort();
   const depts=known.length?known:['Operations','Leasing','Finance','Projects','Procurement','HR','Marketing','Housekeeping','RDD'];
   return `<div class="card"><h2>New document</h2>
-  <p class="s" style="color:var(--mut)">The code is issued for you: <b dir="ltr">${esc(preview)}</b> - the ${esc(ent)} series, read from the register at the moment you save, so it is always the next free number.</p>
+  <p class="s" style="color:var(--mut)">The code is issued for you: <b dir="ltr" id="dPrev">${esc(preview)}</b> - the ${esc(def.name)} series, read from the register at the moment you save, so it is always the next free number.</p>
   <div class="row" style="align-items:flex-end;flex-wrap:wrap">
-    <label class="f" style="min-width:300px">Subject<input id="dTitle" autocomplete="off" placeholder="subject of the letter"></label>
+    <label class="f">Folder<select id="dFolder" onchange="window.__docPrev()">${folders.map(f=>`<option value="${esc(f.name)}" ${f.name===def.name?'selected':''}>${esc(f.name)}</option>`).join('')}</select></label>
+    <label class="f" style="min-width:280px">Subject<input id="dTitle" autocomplete="off" placeholder="subject of the letter"></label>
     <label class="f">Department<select id="dDept">${depts.map(x=>`<option>${esc(x)}</option>`).join('')}</select></label>
-    <label class="f"><span>Date <span title="Already filled with today's date" style="display:inline-block;font-weight:600;font-size:10px;line-height:1.5;letter-spacing:.02em;color:#0f6f5c;background:#e7f6f1;border:1px solid #c9e8dd;border-radius:999px;padding:0 6px;white-space:nowrap">Auto</span></span><input id="dDate" type="date" value="${today()}" style="background:#f3faf7;border-color:#c9e8dd"></label>
+    <label class="f"><span>Date <span title="Already filled with today's date" style="display:inline-block;font-weight:600;font-size:10px;line-height:1.5;letter-spacing:.02em;color:#0f6f5c;background:#e7f6f1;border:1px solid #c9e8dd;border-radius:999px;padding:0 6px;white-space:nowrap">Auto</span></span><input id="dDate" type="date" value="${today()}" onchange="window.__docPrev()" style="background:#f3faf7;border-color:#c9e8dd"></label>
   </div>
-  <div class="row" style="margin-top:12px"><button class="btn" data-a="docsave" data-sid="${sid}" ${S.busy?'disabled':''}>Create document</button><button class="btn sec" data-a="docform" data-v="">Cancel</button></div>
-  <p class="s" style="color:var(--mut)">Subject, department and date are all it needs. The date is already filled with today's date on your device - leave it as it is, or change it only when you are logging an old letter. The file can be attached later from the document page.</p></div>`; }
+  <div class="row" style="margin-top:10px"><label class="f" id="dFileWrap" style="min-width:340px;border:1px dashed #c9d4d8;border-radius:12px;padding:10px 12px" ondragover="event.preventDefault();this.style.borderColor='#0f6f5c'" ondragleave="this.style.borderColor=''" ondrop="window.__docFileDrop(event)">File (PDF or Word, drag it here or click)<input id="dFile" type="file" accept=".pdf,.doc,.docx,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document" onchange="window.__docFileInfo()" style="margin-top:6px"></label></div>
+  <div id="dFileInfo" class="s" style="display:none;margin-top:8px"></div>
+  <div class="row" style="margin-top:12px"><button class="btn" data-a="docsave" ${S.busy?'disabled':''}>Create document</button><button class="btn sec" data-a="docform" data-v="">Cancel</button></div>
+  <p class="s" style="color:var(--mut)">The file goes in with the letter now, under its own name, and can be replaced later by uploading a new version. A letter that arrives before its scan can still be logged without one.</p></div>`; }
+
+function folderFormNew(){
+  return `<div class="card"><h2>New folder</h2>
+  <p class="s" style="color:var(--mut)">A folder is its own code series. Its first document is numbered 1 and it counts up on its own, whatever the other folders do.</p>
+  <div class="row" style="align-items:flex-end;flex-wrap:wrap"><label class="f" style="min-width:300px">Folder name<input id="fName" autocomplete="off" placeholder="e.g. Raya View"></label><button class="btn" data-a="foldadd" ${S.busy?'disabled':''}>Create folder</button><button class="btn sec" data-a="docform" data-v="">Cancel</button></div>
+  <div class="err">${esc(S.err)}</div></div>`; }
+
+function folderFormRename(){
+  const f=docFolderPick(); if(!f) return '';
+  return `<div class="card"><h2>Rename folder</h2>
+  <p class="s" style="color:var(--mut)">Only the folder's name changes. Codes already issued keep the old prefix and stay in this folder.</p>
+  <div class="row" style="align-items:flex-end;flex-wrap:wrap"><label class="f" style="min-width:300px">Folder name<input id="fName" value="${esc(f.name)}" autocomplete="off"></label><button class="btn" data-a="foldren" ${S.busy?'disabled':''}>Save name</button><button class="btn sec" data-a="docform" data-v="">Cancel</button></div>
+  <div class="err">${esc(S.err)}</div></div>`; }
 
 function docsView(){
-  const sites=docSites(); if(!sites.length) return layout(`<h1>${t('docs')}</h1><div class="card"><div class="empty">${t('none')}</div></div>`);
-  const sid=docsSid(); const q=S.dq||(S.dq={type:'',status:'',q:'',dept:''});
-  const all=S.docs.docs.filter(d=>d.site_id===sid); const fl=all.filter(d=>d.doc_type!=='letter').map(d=>docFlag(d).k); const depts=[...new Set(all.map(d=>d.department).filter(Boolean))].sort();
+  const folders=docFolderDefs(); const folder=docFolderPick();
+  if(!folder) return layout(`<h1>${t('docs')}</h1><div class="card"><div class="empty">${t('none')}</div></div>`);
+  const siteList=docSites(); const siteMatch=siteList.filter(x=>String(x.name).toLowerCase()===String(folder.name).toLowerCase())[0];
+  const sid=(siteMatch&&siteMatch.id)||(siteList[0]&&siteList[0].id);
+  const q=S.dq||(S.dq={type:'',status:'',q:'',dept:''});
+  const all=S.docs.docs.filter(d=>docFolderOf(d).name===folder.name); const fl=all.filter(d=>d.doc_type!=='letter').map(d=>docFlag(d).k); const depts=[...new Set(all.map(d=>d.department).filter(Boolean))].sort();
   const cnt=k=>all.filter(d=>d.status===k).length, due=fl.filter(k=>k==='soon').length, ov=fl.filter(k=>k==='over').length;
   const rows=all.filter(d=>(!q.type||d.doc_type===q.type)&&(!q.status||d.status===q.status)&&(!q.dept||d.department===q.dept)&&(!q.q||(d.code+' '+d.title).toLowerCase().includes(q.q.toLowerCase()))).sort((a,b)=>String(b.document_date||'').localeCompare(String(a.document_date||''))||String(b.code).localeCompare(String(a.code)));
   const kp=(n,l)=>`<div class="kpi"><b>${n}</b><span>${l}</span></div>`;
@@ -1187,13 +1222,13 @@ function docsView(){
   const showEffective=rows.some(d=>{const v=curVer(d.id); return !!(v&&v.effective_date);});
   const statKeys=Object.keys(DOC_STAT).filter(k=>cnt(k)>0||q.status===k);
   const narrow=(typeof window!=='undefined'&&window.innerWidth||999)<640;
-  const emptyMsg=`<div class="empty">${all.length?'No document matches the filter.':'No documents for this site yet.'}</div>`;
+  const emptyMsg=`<div class="empty">${all.length?'No document matches the filter.':'No documents in this folder yet.'}</div>`;
   const rowList=rows.map(d=>`<div class="click" data-go="#/docs/${d.id}" style="padding:12px 4px;border-bottom:1px solid #eef2f3"><div style="display:flex;justify-content:space-between;gap:8px;align-items:baseline"><b dir="ltr" style="white-space:nowrap;font-size:13px">${esc(d.code)}</b>${docBadge(d.status)}</div><div dir="auto" style="margin:5px 0;text-align:start">${esc(d.title)}</div><div class="s" style="color:var(--mut)">${esc(d.department||'')}${d.document_date?' · '+fmt(d.document_date):''}</div></div>`).join('');
-  const tbl=!rows.length?emptyMsg:(narrow?rowList:`<div class="scroll"><table class="t"><thead><tr><th>Code</th><th>Title</th><th>Department</th><th>Site</th><th>Document date</th><th>Status</th><th>Type</th><th>Version</th><th>Owner</th>${showReview?'<th>Review</th>':''}</tr></thead><tbody>${rows.map(d=>{const v=curVer(d.id); return `<tr class="click" data-go="#/docs/${d.id}"><td dir="ltr" style="white-space:nowrap"><b>${esc(d.code)}</b></td><td dir="auto" style="text-align:start">${esc(d.title)}</td><td>${esc(d.department||'')}</td><td>${esc((sites.find(x=>x.id===sid)||{}).name||'')}</td><td dir="ltr">${d.document_date?fmt(d.document_date):''}</td><td>${docBadge(d.status)}</td><td>${DOC_TYPES[d.doc_type]||d.doc_type}</td><td>${v?esc(v.version):''}</td><td>${esc(d.owner_name||'')}</td>${showReview?'<td>'+(hasFlag(d)?docFlag(d).h:'')+'</td>':''}</tr>`;}).join('')}</tbody></table></div>`);
-  return layout(`<div class="spread"><h1>${t('docs')}</h1><div class="row"><a class="btn sec" href="#/doc/master/${sid}">Master list PDF</a>${canAudit()?`<button class="btn" data-a="docform" data-v="new">New document</button>`:''}</div></div>
-  <div class="card"><div class="row" style="align-items:flex-end;flex-wrap:wrap"><label class="f" style="min-width:200px;flex:1 1 200px">Search<input data-dq="q" value="${esc(q.q)}" placeholder="code or title" autocomplete="off"></label><button class="btn sec df-btn" data-a="dfilt" style="flex:0 0 auto">${S.df?'Hide filters':'Filters'}</button><div class="df-more${S.df?' open':''}"><label class="f">Department<select data-dq="dept"><option value="">All</option>${depts.map(x=>`<option value="${esc(x)}" ${q.dept===x?'selected':''}>${esc(x)}</option>`).join('')}</select></label><label class="f">Status<select data-dq="status"><option value="">All</option>${statKeys.map(k=>`<option value="${k}" ${q.status===k?'selected':''}>${DOC_STAT[k]}</option>`).join('')}</select></label><label class="f">${t('site')}<select data-f="site">${sites.map(x=>`<option value="${x.id}" ${sid===x.id?'selected':''}>${esc(x.name)}</option>`).join('')}</select></label><label class="f">Type<select data-dq="type"><option value="">All</option>${Object.entries(DOC_TYPES).map(([k,v])=>`<option value="${k}" ${q.type===k?'selected':''}>${v}</option>`).join('')}</select></label></div></div></div>
+  const tbl=!rows.length?emptyMsg:(narrow?rowList:`<div class="scroll"><table class="t"><thead><tr><th>Code</th><th>Title</th><th>Department</th><th>Document date</th><th>Status</th><th>Type</th><th>Version</th><th>Owner</th>${showReview?'<th>Review</th>':''}</tr></thead><tbody>${rows.map(d=>{const v=curVer(d.id); return `<tr class="click" data-go="#/docs/${d.id}"><td dir="ltr" style="white-space:nowrap"><b>${esc(d.code)}</b></td><td dir="auto" style="text-align:start">${esc(d.title)}</td><td>${esc(d.department||'')}</td><td dir="ltr">${d.document_date?fmt(d.document_date):''}</td><td>${docBadge(d.status)}</td><td>${DOC_TYPES[d.doc_type]||d.doc_type}</td><td>${v?esc(v.version):''}</td><td>${esc(d.owner_name||'')}</td>${showReview?'<td>'+(hasFlag(d)?docFlag(d).h:'')+'</td>':''}</tr>`;}).join('')}</tbody></table></div>`);
+  return layout(`<div class="spread"><h1>${t('docs')} <span style="color:var(--mut);font-weight:500">· ${esc(folder.name)}</span></h1><div class="row">${canAudit()?`<button class="btn sec" data-a="foldform" data-v="newfolder">New folder</button><button class="btn sec" data-a="foldform" data-v="renamefolder">Rename folder</button>`:''}<a class="btn sec" href="#/doc/master/${sid}">Master list PDF</a>${canAudit()?`<button class="btn" data-a="docform" data-v="new">New document</button>`:''}</div></div>
+  <div class="card"><div class="row" style="align-items:flex-end;flex-wrap:wrap"><label class="f" style="min-width:200px;flex:1 1 200px">Search<input data-dq="q" value="${esc(q.q)}" placeholder="code or title" autocomplete="off"></label><button class="btn sec df-btn" data-a="dfilt" style="flex:0 0 auto">${S.df?'Hide filters':'Filters'}</button><div class="df-more${S.df?' open':''}"><label class="f">Department<select data-dq="dept"><option value="">All</option>${depts.map(x=>`<option value="${esc(x)}" ${q.dept===x?'selected':''}>${esc(x)}</option>`).join('')}</select></label><label class="f">Status<select data-dq="status"><option value="">All</option>${statKeys.map(k=>`<option value="${k}" ${q.status===k?'selected':''}>${DOC_STAT[k]}</option>`).join('')}</select></label><label class="f">Folder<select data-f="folder">${folders.map(f=>`<option value="${esc(f.name)}" ${folder.name===f.name?'selected':''}>${esc(f.name)}</option>`).join('')}</select></label><label class="f">Type<select data-dq="type"><option value="">All</option>${Object.entries(DOC_TYPES).map(([k,v])=>`<option value="${k}" ${q.type===k?'selected':''}>${v}</option>`).join('')}</select></label></div></div></div>
   ${kpiHtml?`<div class="grid kpis df-kpis" style="margin-bottom:14px">${kpiHtml}</div>`:''}
-  ${S.docForm==='new'&&canAudit()?docFormNew(sid):''}<div class="card">${tbl}</div><div class="err">${esc(S.err)}</div>`);
+  ${S.docForm==='newfolder'&&canAudit()?folderFormNew():''}${S.docForm==='renamefolder'&&canAudit()?folderFormRename():''}${S.docForm==='new'&&canAudit()?docFormNew(folder):''}<div class="card">${tbl}</div><div class="err">${esc(S.err)}</div>`);
 }
 function docDetail(id){
   const d=S.docs.docs.find(x=>x.id===id); if(!d) return layout(`<div class="card"><a class="btn sec" href="#/docs">${t('back')}</a><div class="empty">${t('none')}</div></div>`);
@@ -1582,10 +1617,10 @@ function view(){
     case 'plan': return planView();
     case 'cars': return carsView();
     case 'car': return carView(b);
-    case 'docs': if(S.docs==null){ DB.docsLoad().then(r=>{S.docs=r;render();}).catch(e=>{S.docs={docs:[],vers:[]};S.err=e.message;render();}); return layout(`<h1>${t('docs')}</h1><div class="empty">…</div>`); } return b?docDetail(+b):docsView();
+    case 'docs': if(S.docs==null){ loadDocs().then(r=>{render();}).catch(e=>{S.docs={docs:[],vers:[]};S.docFolders=S.docFolders||[];S.err=e.message;render();}); return layout(`<h1>${t('docs')}</h1><div class="empty">…</div>`); } return b?docDetail(+b):docsView();
     case 'nc': return ncView();
     case 'ceo': return ceoView();
-    case 'doc': if(b==='master'){ if(S.docs==null){ DB.docsLoad().then(r=>{S.docs=r;render();}).catch(e=>{S.docs={docs:[],vers:[]};render();}); return layout(`<div class="empty">…</div>`); } return docMaster(+c); } return b==='car'?docCar(c):b==='audit'?docAudit(c):docNc(+c);
+    case 'doc': if(b==='master'){ if(S.docs==null){ loadDocs().then(r=>{render();}).catch(e=>{S.docs={docs:[],vers:[]};S.docFolders=S.docFolders||[];render();}); return layout(`<div class="empty">…</div>`); } return docMaster(+c); } return b==='car'?docCar(c):b==='audit'?docAudit(c):docNc(+c);
     case 'admin': return role()==='owner'?adminView():dashView();
     default: return dashView2();
   }
@@ -1713,6 +1748,22 @@ document.addEventListener('click',async e=>{
   else if(a==='savedep'){ const id=+el.dataset.id, p={}, ids=[]; document.querySelectorAll('[data-did="'+id+'"]').forEach(i=>{ if(i.dataset.dk==='site'){ if(i.checked) ids.push(+i.value); } else p[i.dataset.dk]=i.value.trim(); }); p.code=(p.code||'').toUpperCase(); p.template=p.template||null; p.site_ids=(ids.length&&ids.length<D().sites.length)?ids:null; if(!p.name||!p.code){S.err='Name and code are required';render();return;} try{ await DB.update('departments',id,p); await reload(); S.err=''; toast(t('saved')); render(); }catch(er){S.err=er.message;render();} }
   else if(a==='docform'){ S.docForm=el.dataset.v||null; S.err=''; render(); }
   else if(a==='dfilt'){ S.df=!S.df; render(); }
+  else if(a==='foldform'){ S.docForm=el.dataset.v||null; S.err=''; render(); }
+  else if(a==='foldadd'){ const inp=document.getElementById('fName'); const nm=inp?inp.value.trim():'';
+    if(!nm){ S.err='Enter a folder name'; render(); return; }
+    if(docFolderDefs().some(f=>String(f.name).toLowerCase()===nm.toLowerCase())){ S.err='A folder with that name already exists'; render(); return; }
+    const list=docFolderDefs().map(f=>({name:f.name,aliases:(f.aliases||[]).slice()})); list.push({name:nm,aliases:[]});
+    S.busy=true; render();
+    docFoldersSave(list).then(()=>{ S.filters.folder=nm; S.docForm=null; S.err=''; S.busy=false; toast('Folder created'); render(); }).catch(er=>{ S.err=(er&&er.message)||String(er); S.busy=false; render(); }); }
+  else if(a==='foldren'){ const cur=docFolderPick(); const inp=document.getElementById('fName'); const nm=inp?inp.value.trim():'';
+    if(!cur) return; if(!nm){ S.err='Enter a folder name'; render(); return; }
+    if(nm===cur.name){ S.docForm=null; S.err=''; render(); return; }
+    if(docFolderDefs().some(f=>String(f.name).toLowerCase()===nm.toLowerCase())){ S.err='A folder with that name already exists'; render(); return; }
+    const list=docFolderDefs().map(f=>({name:f.name,aliases:(f.aliases||[]).slice()}));
+    const hit=list.filter(f=>f.name===cur.name)[0]; if(!hit){ S.err='That folder is gone'; render(); return; }
+    hit.aliases=(hit.aliases||[]).concat([cur.name]); hit.name=nm;
+    S.busy=true; render();
+    docFoldersSave(list).then(()=>{ S.filters.folder=nm; S.docForm=null; S.err=''; S.busy=false; toast('Folder renamed'); render(); }).catch(er=>{ S.err=(er&&er.message)||String(er); S.busy=false; render(); }); }
   else if(a==='fileopen'){ const v=S.docs.vers.find(x=>x.id===+el.dataset.vid); if(v){ try{ await DB.fileOpen(v); }catch(er){ S.err=er.message; render(); } } }
   else if(a==='docstat'){ const d=S.docs.docs.find(x=>x.id===+el.dataset.id), nv=el.dataset.v; if(!d) return;
     if(nv==='approved'&&!S.docs.vers.some(v=>v.document_id===d.id)){ S.err='Upload a version before approving'; render(); return; }
@@ -1723,21 +1774,26 @@ document.addEventListener('click',async e=>{
     if(!p.code||!p.title){ S.err='Code and title are required'; render(); return; }
     if(S.docs.docs.some(x=>x.id!==d.id&&x.site_id===d.site_id&&x.code.toLowerCase()===p.code.toLowerCase())){ S.err='This code already exists for this site'; render(); return; }
     try{ await DB.update('documents',d.id,p); Object.assign(d,p); S.docForm=null; S.err=''; toast('Saved'); }catch(er){ S.err=/duplicate|unique/i.test(er.message)?'This code already exists for this site':er.message; } render(); }
-  else if(a==='docsave'){ const g=i=>{const e2=document.getElementById(i); return e2?e2.value.trim():'';}; const sid=+el.dataset.sid;
-    const title=g('dTitle'), dept=g('dDept'), ddate=g('dDate')||today();
+  else if(a==='docsave'){ const g=i=>{const e2=document.getElementById(i); return e2?e2.value.trim():'';};
+    const title=g('dTitle'), dept=g('dDept'), ddate=g('dDate')||today(), fname=g('dFolder');
+    const fEl=document.getElementById('dFile'); const file=(fEl&&fEl.files&&fEl.files[0])||null;
     if(!title){ S.err='Enter the subject'; render(); return; }
+    if(file&&file.size>20971520){ S.err='The file is larger than 20 MB'; render(); return; }
     S.busy=true; render();
     try{
       const fresh=await DB.docsLoad();
-      const site=(scopedSites().find(x=>x.id===sid)||{});
-      const ent=DOC_ENTITY(site.name);
-      let code=DOC_NEXT(fresh.docs,ent,ddate), guard=0;
-      while(fresh.docs.some(d=>String(d.code).toLowerCase()===code.toLowerCase())&&guard++<50){ code=DOC_NEXT(fresh.docs,ent,ddate); code=ent+'-'+(parseInt(code.split('-')[1],10)+guard)+'-'+ddate; }
+      const def=docFolderDefs().filter(x=>x.name===fname)[0]||docFolderPick();
+      if(!def) throw new Error('Choose a folder first');
+      const siteList=docSites(); const sm=siteList.filter(x=>String(x.name).toLowerCase()===String(def.name).toLowerCase())[0];
+      const sid=(sm&&sm.id)||(siteList[0]&&siteList[0].id);
+      let n=docFolderMaxSerial(def)+1, code='', guard=0;
+      while(guard++<80){ code=def.name+'-'+n+'-'+ddate; if(!fresh.docs.some(d=>String(d.code).toLowerCase()===code.toLowerCase())) break; n++; }
       const by=(S.profile&&S.profile.full_name)||'';
-      const m={site_id:sid,code,title,doc_type:'letter',department:dept,document_date:ddate,status:'Created',created_by:by,file_state:'none'};
-      const d=await DB.docCreate(m,null,null);
+      const m={site_id:sid,code,title,doc_type:'letter',department:dept,document_date:ddate,status:'Created',created_by:by,file_state:file?'present':'none'};
+      const vm=file?{version:'1.0',effective_date:null,change_note:'Created with the document',uploaded_by:by}:null;
+      const d=await DB.docCreate(m,vm,file);
       S.docs=await DB.docsLoad(); S.docForm=null; S.err=''; S.busy=false; toast('Created '+code); location.hash='#/docs/'+d.id; render(); return;
-    }catch(er){ S.err=/duplicate|unique/i.test(er.message||'')?'That code was taken a moment ago - press Create again':er.message; }
+    }catch(er){ S.err=/duplicate|unique/i.test((er&&er.message)||'')?'That code was taken a moment ago - press Create again':(er&&er.message)||String(er); }
     S.busy=false; render(); }
   else if(a==='verupl'){ const d=S.docs.docs.find(x=>x.id===+el.dataset.id); const g=i=>document.getElementById(i).value.trim(); const f=document.getElementById('vFile').files[0]; if(!d) return;
     if(!g('vNo')){ S.err='Enter the version'; render(); return; } if(!f){ S.err='Choose the file'; render(); return; } if(f.size>20971520){ S.err='The file is larger than 20 MB'; render(); return; }
