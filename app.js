@@ -60,7 +60,7 @@ const TABLES = ['sites','departments','audits','findings','cars','audit_plan','p
 const PROCS=[["Lost & found", "LF", ["Finding & Recording the Items", "Identifying & Storing the Items", "Return Process", "High-value items"]], ["Service provider HK", "SH", ["Defining Requirements & Objectives", "KPIs & Performance"]], ["Service provider Maintenance", "SM", ["Defining Requirements & Objectives", "Quotation & Selection", "KPIs & Performance"]], ["Procurement", "PC", ["Procurement Financial Threshold", "Purchase Request", "Requesting Quotations", "Suppliers Selection & Awarding", "Purchase Order", "Receipt, Verification, and Approval", "Payments", "Suppliers Database", "Contracts Tracking"]], ["Edge Process", "BP", ["How to Register", "How to Handle Tour Booking", "Booking process", "Payment", "Extra services", "Upgrade and downgrade", "Contracts", "On side comments", "Hand over", "Hygiene and grooming", "Do and don't process"]], ["Marketing Process", "MK", ["Selecting Marketing Agency", "Following up Marketing Agency", "Application & website", "Tiktok", "Activation Planning", "Venue Compliance", "Safety & Security", "Branding & Materials", "Post Event", "Social Media"]], ["Energy Management", "EM", ["Energy consumption", "Monitoring"]]];
 
 /* ---------------- data layer ---------------- */
-const DOCS_ON = false; // set true to show the Documents tab (data and code stay in place)
+const DOCS_ON = true; // set true to show the Documents tab (data and code stay in place)
 const DB = {};
 if (CFG.mode === 'demo') {
   const KEY='audit_demo_v6';
@@ -251,7 +251,20 @@ function layout(inner){
   const links=[['#/dash','dash'],['#/audits','audits'],['#/reports','reports'],['#/plan','plan'],['#/cars','cars'],['#/nc','nc'],...(DOCS_ON?[['#/docs','docs']]:[]),/* CEO report hidden for now: ['#/ceo','report'] */]; if(role()==='owner') links.push(['#/admin','admin']);
   const cur=S.route.split('/')[1]||'dash';
   const demo = CFG.mode==='demo' ? `<div class="demo-bar">${t('demo')} <select id="demoRole">${DB.demoProfiles().map(p=>`<option value="${p.id}" ${p.id===S.user.id?'selected':''}>${esc(p.full_name)} (${esc(p.role)})</option>`).join('')}</select></div>`:'';
-  return demo+`<div class="top"><div class="top-in" style="flex-wrap:wrap;row-gap:8px">
+  return demo+`<style>
+  .df-btn{display:none}
+  .df-more{display:contents}
+  @media(max-width:700px){
+    .nav{flex-wrap:wrap!important;overflow:visible!important;row-gap:4px}
+    .df-btn{display:inline-flex!important;align-items:center}
+    .df-more{display:none!important}
+    .df-more.open{display:flex!important;flex-direction:column;gap:10px;width:100%;margin-top:10px}
+    .df-kpis{grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:8px!important}
+    .df-kpis .kpi{padding:8px 10px;border-radius:12px}
+    .df-kpis .kpi b{font-size:20px}
+    .df-kpis .kpi span{font-size:11px}
+  }
+  </style>`+`<div class="top"><div class="top-in" style="flex-wrap:wrap;row-gap:8px">
   <div class="brand" style="flex:1 1 auto;min-width:0"><img class="raya" src="${RAYA}" alt="Raya Smart Buildings">${t('app')}</div>
   <div class="who" style="flex:0 0 auto"><span>${esc(S.profile.full_name||S.user.email)}</span><span class="role">${t(role())}</span><button class="lang" data-a="logout">${t('logout')}</button></div>
   <nav class="nav" style="flex:1 1 100%;min-width:0;order:3;flex-wrap:nowrap;overflow-x:auto;overflow-y:hidden">${links.map(([h,k])=>`<a href="${h}" style="flex:0 0 auto" class="${cur===h.slice(2)||(cur==='audit'&&k==='audits')||(cur==='reports'&&k==='reports')||(cur==='car'&&k==='cars')? 'on':''}">${k==='reports'?'Reports':t(k)}</a>`).join('')}</nav>
@@ -1159,8 +1172,8 @@ function docsView(){
   const rowList=rows.map(d=>`<div class="click" data-go="#/docs/${d.id}" style="padding:12px 4px;border-bottom:1px solid #eef2f3"><div style="display:flex;justify-content:space-between;gap:8px;align-items:baseline"><b dir="ltr" style="white-space:nowrap;font-size:13px">${esc(d.code)}</b>${docBadge(d.status)}</div><div dir="auto" style="margin:5px 0;text-align:start">${esc(d.title)}</div><div class="s" style="color:var(--mut)">${esc(d.department||'')}${d.document_date?' · '+fmt(d.document_date):''}</div></div>`).join('');
   const tbl=!rows.length?emptyMsg:(narrow?rowList:`<div class="scroll"><table class="t"><thead><tr><th>Code</th><th>Title</th><th>Department</th><th>Site</th><th>Document date</th><th>Status</th><th>Type</th><th>Version</th><th>Effective</th><th>Owner</th>${showReview?'<th>Review</th>':''}</tr></thead><tbody>${rows.map(d=>{const v=curVer(d.id); return `<tr class="click" data-go="#/docs/${d.id}"><td dir="ltr" style="white-space:nowrap"><b>${esc(d.code)}</b></td><td dir="auto" style="text-align:start">${esc(d.title)}</td><td>${esc(d.department||'')}</td><td>${esc((sites.find(x=>x.id===sid)||{}).name||'')}</td><td dir="ltr">${d.document_date?fmt(d.document_date):''}</td><td>${docBadge(d.status)}</td><td>${DOC_TYPES[d.doc_type]||d.doc_type}</td><td>${v?esc(v.version):''}</td><td>${v?fmt(v.effective_date):''}</td><td>${esc(d.owner_name||'')}</td>${showReview?'<td>'+(hasFlag(d)?docFlag(d).h:'')+'</td>':''}</tr>`;}).join('')}</tbody></table></div>`);
   return layout(`<div class="spread"><h1>${t('docs')}</h1><div class="row"><a class="btn sec" href="#/doc/master/${sid}">Master list PDF</a>${canAudit()?`<button class="btn" data-a="docform" data-v="new">New document</button>`:''}</div></div>
-  <div class="card"><div class="row" style="align-items:flex-end;flex-wrap:wrap"><label class="f" style="min-width:240px">Search<input data-dq="q" value="${esc(q.q)}" placeholder="code or title" autocomplete="off"></label><label class="f">Department<select data-dq="dept"><option value="">All</option>${depts.map(x=>`<option value="${esc(x)}" ${q.dept===x?'selected':''}>${esc(x)}</option>`).join('')}</select></label><label class="f">Status<select data-dq="status"><option value="">All</option>${Object.entries(DOC_STAT).map(([k,v])=>`<option value="${k}" ${q.status===k?'selected':''}>${v}</option>`).join('')}</select></label><label class="f">${t('site')}<select data-f="site">${sites.map(x=>`<option value="${x.id}" ${sid===x.id?'selected':''}>${esc(x.name)}</option>`).join('')}</select></label><label class="f">Type<select data-dq="type"><option value="">All</option>${Object.entries(DOC_TYPES).map(([k,v])=>`<option value="${k}" ${q.type===k?'selected':''}>${v}</option>`).join('')}</select></label></div></div>
-  ${kpiHtml?`<div class="grid kpis" style="margin-bottom:14px">${kpiHtml}</div>`:''}
+  <div class="card"><div class="row" style="align-items:flex-end;flex-wrap:wrap"><label class="f" style="min-width:200px;flex:1 1 200px">Search<input data-dq="q" value="${esc(q.q)}" placeholder="code or title" autocomplete="off"></label><button class="btn sec df-btn" data-a="dfilt" style="flex:0 0 auto">${S.df?'Hide filters':'Filters'}</button><div class="df-more${S.df?' open':''}"><label class="f">Department<select data-dq="dept"><option value="">All</option>${depts.map(x=>`<option value="${esc(x)}" ${q.dept===x?'selected':''}>${esc(x)}</option>`).join('')}</select></label><label class="f">Status<select data-dq="status"><option value="">All</option>${Object.entries(DOC_STAT).map(([k,v])=>`<option value="${k}" ${q.status===k?'selected':''}>${v}</option>`).join('')}</select></label><label class="f">${t('site')}<select data-f="site">${sites.map(x=>`<option value="${x.id}" ${sid===x.id?'selected':''}>${esc(x.name)}</option>`).join('')}</select></label><label class="f">Type<select data-dq="type"><option value="">All</option>${Object.entries(DOC_TYPES).map(([k,v])=>`<option value="${k}" ${q.type===k?'selected':''}>${v}</option>`).join('')}</select></label></div></div></div>
+  ${kpiHtml?`<div class="grid kpis df-kpis" style="margin-bottom:14px">${kpiHtml}</div>`:''}
   ${S.docForm==='new'&&canAudit()?docFormNew(sid):''}<div class="card">${tbl}</div><div class="err">${esc(S.err)}</div>`);
 }
 function docDetail(id){
@@ -1680,6 +1693,7 @@ document.addEventListener('click',async e=>{
   else if(a==='savesite'){ const id=+el.dataset.id, p={}; document.querySelectorAll('[data-sid="'+id+'"]').forEach(i=>{p[i.dataset.sk]=i.value.trim()||null;}); if(!p.name){S.err='Site name is required';render();return;} if(p.plan_start){p.plan_start=p.plan_start.toUpperCase(); if(!/^\d{4}-Q[1-4]$/.test(p.plan_start)){S.err='Plan start must look like 2027-Q1';render();return;}} if(S.logoDraft&&S.logoDraft[id]) p.logo=S.logoDraft[id]; try{ await DB.update('sites',id,p); if(S.logoDraft) delete S.logoDraft[id]; await reload(); S.err=''; toast(t('saved')); render(); }catch(er){S.err=er.message;render();} }
   else if(a==='savedep'){ const id=+el.dataset.id, p={}, ids=[]; document.querySelectorAll('[data-did="'+id+'"]').forEach(i=>{ if(i.dataset.dk==='site'){ if(i.checked) ids.push(+i.value); } else p[i.dataset.dk]=i.value.trim(); }); p.code=(p.code||'').toUpperCase(); p.template=p.template||null; p.site_ids=(ids.length&&ids.length<D().sites.length)?ids:null; if(!p.name||!p.code){S.err='Name and code are required';render();return;} try{ await DB.update('departments',id,p); await reload(); S.err=''; toast(t('saved')); render(); }catch(er){S.err=er.message;render();} }
   else if(a==='docform'){ S.docForm=el.dataset.v||null; S.err=''; render(); }
+  else if(a==='dfilt'){ S.df=!S.df; render(); }
   else if(a==='fileopen'){ const v=S.docs.vers.find(x=>x.id===+el.dataset.vid); if(v){ try{ await DB.fileOpen(v); }catch(er){ S.err=er.message; render(); } } }
   else if(a==='docstat'){ const d=S.docs.docs.find(x=>x.id===+el.dataset.id), nv=el.dataset.v; if(!d) return;
     if(nv==='approved'&&!S.docs.vers.some(v=>v.document_id===d.id)){ S.err='Upload a version before approving'; render(); return; }
