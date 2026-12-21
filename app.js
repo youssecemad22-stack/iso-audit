@@ -359,7 +359,7 @@ function secTableRaw(key,m){
   }
   if(key==='nc'){
     if(!m.nc_total) return `<p class="say">No nonconformity was raised in ${esc(m.period.label)}.</p>`;
-    const cards=m.nc_groups.map(g=>{
+    const card=g=>{
       const figs=`<span class="nc-cnt${g.major.length?' on':''}"><b>${g.major.length}</b><i>major</i></span>`
         +`<span class="nc-cnt"><b>${g.minor.length}</b><i>minor</i></span>`;
       const rows=g.rows.map(f=>{
@@ -371,12 +371,30 @@ function secTableRaw(key,m){
           +`<p class="nc-meta"><span class="nc-mt">${meta}</span>${stPill(f.status)}</p></li>`;
       }).join('');
       return `<article class="nc-card${g.major.length?' has-maj':''}">`
-        +`<header class="nc-h"><div class="nc-hl"><h4 class="nc-dep">${esc(g.dept)}</h4>`
-        +`<span class="nc-site">${esc(g.site)}</span></div>`
+        +`<header class="nc-h"><div class="nc-hl"><h4 class="nc-dep">${esc(g.dept)}</h4></div>`
         +`<div class="nc-figs">${figs}</div></header>`
         +`<ul class="nc-list">${rows}</ul></article>`;
-    }).join('');
-    return `<div class="nc-grid">${cards}</div>`;
+    };
+    /* The site filter in this section is the page's own site filter: it writes the same
+       S.filters.site the control at the top of the page writes, so the two can never disagree. */
+    /* The chips write the same S.filters.site the control at the top of the page writes, so the
+       two can never disagree. They list the sites this register actually carries, plus whichever
+       site the page is filtered to, so a choice never leads to an empty page with no way back. */
+    const all=scopedSites(), cur=String(S.filters.site||'');
+    const carried=all.filter(x=>m.nc_sites.some(s=>s.site===x.name));
+    const selSite=all.find(x=>String(x.id)===cur);
+    const sites=(selSite&&!carried.some(x=>String(x.id)===String(selSite.id)))?carried.concat([selSite]):carried;
+    const chip=(v,label)=>`<button type="button" class="nc-chip${cur===String(v)?' on':''}" data-a="ncsite" data-v="${esc(v)}">${esc(label)}</button>`;
+    const bar=all.length>1
+      ? `<div class="nc-bar"><span class="nc-bl">Site</span>${chip('','All sites')}${sites.map(x=>chip(x.id,x.name)).join('')}</div>`
+      : '';
+    const blocks=m.nc_sites.map(site=>`<section class="nc-blk">`
+      +`<header class="nc-bh"><h3 class="nc-bt">${esc(site.site)}</h3>`
+      +`<div class="nc-bf"><span class="nc-cnt${site.major?' on':''}"><b>${site.major}</b><i>major</i></span>`
+      +`<span class="nc-cnt"><b>${site.minor}</b><i>minor</i></span>`
+      +`<span class="nc-cnt"><b>${site.dept_count}</b><i>${site.dept_count===1?'department':'departments'}</i></span></div></header>`
+      +`<div class="nc-grid">${site.cols.map(col=>`<div class="nc-col">${col.map(card).join('')}</div>`).join('')}</div></section>`).join('');
+    return bar+blocks;
   }
   if(key==='cars'){
     const rows=[['Raised in '+m.period.label,c.raised],['Closed in '+m.period.label,c.closed],['Open at the report date',c.open],
@@ -1613,6 +1631,7 @@ document.addEventListener('click',async e=>{
   else if(a==='authmode'){ S.authMode=S.authMode==='in'?'up':'in'; S.err=''; render(); }
   else if(a==='print'){ window.print(); }
   else if(a==='picktoggle'){ S.pickOpen=!S.pickOpen; render(); }
+  else if(a==='ncsite'){ S.filters.site=el.dataset.v||''; render(); }
   else if(a==='secall'){ setAllSections(true); }
   else if(a==='secnone'){ setAllSections(false); }
   else if(a==='reppdf'){ try{ window.MonthlyReportPrint.printReport(reportModel()); }catch(er){ S.err=er.message; render(); } }

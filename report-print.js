@@ -110,11 +110,17 @@ function ncCard(g){
       +(f.status?'<span class="pill '+esc(f.status)+'">'+esc(f.status)+'</span>':'')+'</div></li>';
   }).join('');
   return '<article class="nc-card'+(g.major.length?' has-maj':'')+'">'
-    +'<header class="nc-h"><div class="nc-hl"><h4 class="nc-dep">'+esc(g.dept)+'</h4>'
-    +'<span class="nc-site">'+esc(g.site)+'</span></div>'
+    +'<header class="nc-h"><div class="nc-hl"><h4 class="nc-dep">'+esc(g.dept)+'</h4></div>'
     +'<div class="nc-figs"><span class="nc-cnt'+(g.major.length?' on':'')+'"><b>'+g.major.length+'</b><i>major</i></span>'
     +'<span class="nc-cnt"><b>'+g.minor.length+'</b><i>minor</i></span></div></header>'
     +'<ul class="nc-list">'+rows+'</ul></article>';
+}
+/* the site is the level above the department: its name, and its own counts beside it */
+function ncSiteHead(s){
+  return '<div class="nc-sh"><h3 class="nc-sn">'+esc(s.site)+'</h3>'
+    +'<div class="nc-sf"><span class="nc-cnt'+(s.major?' on':'')+'"><b>'+s.major+'</b><i>major</i></span>'
+    +'<span class="nc-cnt"><b>'+s.minor+'</b><i>minor</i></span>'
+    +'<span class="nc-cnt"><b>'+s.dept_count+'</b><i>'+(s.dept_count===1?'department':'departments')+'</i></span></div></div>';
 }
 function nonconformities(m){
   if(!m.nc_total){
@@ -122,25 +128,41 @@ function nonconformities(m){
       'Every failed point is recorded as a finding and carries a corrective action request.',
       '<div class="note">No nonconformity was raised in '+esc(m.period.label)+'.</div>')];
   }
-  /* one card per department, full width, packed by height so a card never splits */
-  const cards=m.nc_groups.map(g=>({g,html:ncCard(g),h:16+10.6*g.rows.length+(g.major.length?5:0)}));
-  const BUDGET=236, out=[], taken=[];
-  while(taken.filter(Boolean).length<cards.length){
-    const group=[]; let used=0;
-    /* fill the page in order, but when the next card is too tall for what is left,
-       take the next one that does fit rather than leave the page half empty */
-    for(let j=0;j<cards.length;j++){
-      if(taken[j]) continue;
-      const h=cards[j].h;
-      if(used+h>BUDGET) continue;
-      taken[j]=1; group.push(cards[j]); used+=h+4;
+  /* one card per department, full width, packed by height so a card never splits, with the
+     site heading kept on the same page as the first card it introduces */
+  const items=[];
+  m.nc_sites.forEach(s=>{
+    items.push({t:'h',site:s.site,html:ncSiteHead(s),h:15});
+    s.depts.forEach(g=>items.push({t:'c',site:s.site,html:ncCard(g),h:16+10.6*g.rows.length+(g.major.length?5:0)}));
+  });
+  const BUDGET=236, out=[];
+  let cur=[], used=0;
+  const flush=()=>{ if(cur.length){ out.push(cur); cur=[]; used=0; } };
+  items.forEach((it,i)=>{
+    if(it.t==='h'){
+      const next=items[i+1];
+      const need=it.h+4+(next?next.h:0);
+      if(cur.length&&used+need>BUDGET) flush();
+      cur.push(it); used+=it.h+4;
+    }else{
+      if(cur.length&&used+it.h>BUDGET) flush();
+      cur.push(it); used+=it.h+4;
     }
-    out.push(group);
-  }
+  });
+  flush();
+  /* a page that carries on with a site whose heading was on the page before says so, so a
+     reader is never left guessing which site the departments belong to */
+  out.forEach(group=>{
+    if(group[0]&&group[0].t==='c'){
+      group.unshift({t:'h',html:'<div class="nc-sh nc-shc"><h3 class="nc-sn">'+esc(group[0].site)
+        +' <span>continued</span></h3></div>',h:10});
+    }
+  });
   return out.map((group,ci)=>page(m,0,'Nonconformities',
     ci?'Nonconformities (continued)':'Nonconformities',
-    ci?'':('Every finding raised in '+m.period.label+', grouped by the department that owns it. '
-      +'The figures in each header are that department\'s own count: '+m.majors.length+' major and '+m.minors.length+' minor in all.'),
+    ci?'':('Every finding raised in '+m.period.label+', held by the site it was raised at and grouped by the department that owns it. '
+      +'The figures beside each site and in each department header are that site\'s and that department\'s own count: '
+      +m.majors.length+' major and '+m.minors.length+' minor in all.'),
     '<div class="nc-grid">'+group.map(c=>c.html).join('')+'</div>'));
 }
 
@@ -647,5 +669,5 @@ function printReport(m){
   setTimeout(()=>{ try{ window.print(); }catch(e){} setTimeout(restore,60000); },60);
 }
 
-window.MonthlyReportPrint=Object.assign(window.MonthlyReportPrint||{},{resBlock,photoBlock,photosPage,panelFor,planPanel,qoqPanel,rankPanel,closurePanel,sitesPanel,closeavgPanel,cover,summary,departments,nonconformities,cars,comparison,read,analysisPages,document,render,printReport,page,esc,bar,trendSvg,splitPanel,matrixPanel,movementPanel,repeatsPanel,ageingPanel,byDeptPanel});
+window.MonthlyReportPrint=Object.assign(window.MonthlyReportPrint||{},{resBlock,photoBlock,photosPage,panelFor,planPanel,qoqPanel,rankPanel,closurePanel,sitesPanel,closeavgPanel,cover,summary,departments,nonconformities,ncSiteHead,cars,comparison,read,analysisPages,document,render,printReport,page,esc,bar,trendSvg,splitPanel,matrixPanel,movementPanel,repeatsPanel,ageingPanel,byDeptPanel});
 })();

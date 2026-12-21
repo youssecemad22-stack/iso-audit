@@ -106,6 +106,37 @@ function buildReport(data, month, asOf, target, opts){
     return order;
   })();
 
+  /* The site is the level above the department: he thinks in sites, so the register opens
+     with a site and holds its departments inside it. A site carries its own counts so the
+     weight of the problem is legible before a single department card is read. */
+  const ncSites=(function(){
+    const order=[], map={};
+    ncGroups.forEach(g=>{
+      let s=map[g.site];
+      if(!s){ s=map[g.site]={site:g.site,depts:[],major:0,minor:0,n:0}; order.push(s); }
+      s.depts.push(g); s.major+=g.major.length; s.minor+=g.minor.length; s.n+=g.n;
+    });
+    order.forEach(s=>{ s.dept_count=s.depts.length; });
+    order.sort((a,b)=>b.major-a.major||b.n-a.n||a.site.localeCompare(b.site));
+    /* Two columns, split at one index so the reading order never changes: the left column
+       holds the first departments, the right the rest, and the split is placed where the
+       two sides come out closest in height. A site with one 18-row department therefore
+       does not leave the column beside it empty. */
+    order.forEach(s=>{
+      const w=g=>g.rows.length+1;
+      const n=s.depts.length;
+      let best=Math.ceil(n/2), bestDiff=Infinity;
+      for(let k=1;k<n;k++){
+        let a=0,b=0;
+        s.depts.forEach((g,i)=>{ if(i<k) a+=w(g); else b+=w(g); });
+        const d=Math.abs(a-b);
+        if(d<bestDiff){ bestDiff=d; best=k; }
+      }
+      s.cols=[s.depts.slice(0,best),s.depts.slice(best)];
+    });
+    return order;
+  })();
+
   const inMonth=s=>!!s&&ymd(s).slice(0,7)===month;
   const inPrev=s=>!!s&&ymd(s).slice(0,7)===pstart.slice(0,7);
   const raised=cars.filter(c=>inMonth(c.date_raised));
@@ -143,7 +174,7 @@ function buildReport(data, month, asOf, target, opts){
     totals, rows, by_site:bySite, sites:Object.keys(bySite),
     audit_dates:[...new Set(monthAudits.map(a=>ymd(a.audit_date)))].sort(),
     audits_count:monthAudits.length, all_audits:(data.audits||[]).length,
-    majors, majors_closed:majorsClosed, minors, nc_groups:ncGroups,
+    majors, majors_closed:majorsClosed, minors, nc_groups:ncGroups, nc_sites:ncSites,
     nc_total:majors.length+minors.length, nc_count:ncGroups.length,
     not_audited:notAudited, legacy_used:legacyUsed,
     prev_month:Object.assign({label:MONTHS[pm.getMonth()]+' '+pm.getFullYear(),audits:prevAudits.length},prev),

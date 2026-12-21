@@ -246,26 +246,47 @@ function nonconformities(pptx,m,n){
     footer(s,m,n); return 1;
   }
   const GAP=0.30, COLW=(CW-GAP)/2, BUD=5.02, VGAP=0.18;
-  const cards=m.nc_groups.map(g=>({g,h:ncCardHeight(g,COLW)}));
-  /* two cards across, two down: left column first, then the right, then a new slide */
-  const slides=[]; let i=0;
-  while(i<cards.length){
-    const cols=[[],[]];
-    for(let c=0;c<2&&i<cards.length;c++){
-      let used=0;
-      while(i<cards.length){
-        const h=cards[i].h;
-        if(cols[c].length&&used+h>BUD) break;
-        cols[c].push(cards[i]); used+=h+VGAP; i++;
+  /* the site holds its departments: every slide belongs to one site, and the site's own
+     counts stand in the lede before any card is read */
+  const slides=[];
+  m.nc_sites.forEach(site=>{
+    const all=site.depts.map(g=>({g,h:ncCardHeight(g,COLW)}));
+    /* four cards fit a slide; when a site needs two slides, its departments are split evenly
+       between them (three and two, not four and one) so no slide carries a single card */
+    const per=4, k=Math.max(1,Math.ceil(all.length/per)), base=Math.floor(all.length/k), rem=all.length%k;
+    let at=0;
+    for(let ci=0;ci<k;ci++){
+      const take=base+(ci<rem?1:0);
+      const cards=all.slice(at,at+take); at+=take;
+      /* one card in each column before two in either, so two departments never sit stacked
+         on the left with an empty column beside them */
+      const half=Math.ceil(cards.length/2);
+      const sum=a=>a.reduce((t,c)=>t+c.h+VGAP,0);
+      let cols;
+      if(sum(cards.slice(0,half))<=BUD&&sum(cards.slice(half))<=BUD){
+        cols=[cards.slice(0,half),cards.slice(half)];
+      }else{
+        cols=[[],[]]; let i=0;
+        for(let c=0;c<2&&i<cards.length;c++){
+          let used=0;
+          while(i<cards.length){
+            const h=cards[i].h;
+            if(cols[c].length&&used+h>BUD) break;
+            cols[c].push(cards[i]); used+=h+VGAP; i++;
+          }
+        }
       }
+      slides.push({site,cols,first:ci===0});
     }
-    slides.push(cols);
-  }
-  slides.forEach((cols,si)=>{
+  });
+  slides.forEach((pg,si)=>{
     const s=pptx.addSlide();
-    header(s,m,'Findings',si?'Nonconformities (continued)':'Nonconformities',
-      'Every finding raised in the month, grouped by the department that owns it. The figures in each card are that department\'s own count.');
-    cols.forEach((col,ci)=>{
+    header(s,m,'Findings','Nonconformities · '+pg.site.site,
+      pg.first
+        ? (pg.site.site+': '+pg.site.major+' major, '+pg.site.minor+' minor across '+pg.site.dept_count+' '
+           +(pg.site.dept_count===1?'department':'departments')+'. The figures in each card are that department\'s own count.')
+        : (pg.site.site+' continued.'));
+    pg.cols.forEach((col,ci)=>{
       let y=1.80;
       col.forEach(c=>{ ncCard(s,L+ci*(COLW+GAP),y,COLW,c.g); y+=c.h+VGAP; });
     });

@@ -180,6 +180,14 @@
 #rep-print .tag{display:inline;font-size:7.2pt;font-weight:500;color:var(--ink2);background:none;padding:0;border:0;text-transform:none;letter-spacing:0}
 
 /* ---- the nonconformity register, printed: one card per department, two across ---- */
+#rep-print .nc-sh{display:flex;align-items:baseline;justify-content:space-between;gap:6mm;
+  padding:0 0 2.4mm;margin:0 0 3.6mm;border-bottom:0.3mm solid var(--line);break-after:avoid}
+#rep-print .nc-sn{margin:0;font-size:13pt;font-weight:600;line-height:1.15;letter-spacing:-.01em;color:var(--ink)}
+#rep-print .nc-shc{border-bottom:0;margin-bottom:2mm;padding-bottom:0}
+#rep-print .nc-shc .nc-sn{font-size:9.6pt;font-weight:600;color:var(--ink2)}
+#rep-print .nc-shc .nc-sn span{font-weight:400;color:var(--mut);font-size:8pt}
+#rep-print .nc-sf{display:flex;gap:7mm;flex:0 0 auto}
+#rep-print .nc-sh+.nc-card{margin-top:0}
 #rep-print .nc-grid{display:flex;flex-direction:column;gap:4mm}
 #rep-print .nc-card{border:0.25mm solid var(--line);border-radius:2.6mm;padding:3.4mm 3.8mm 0.6mm;break-inside:avoid}
 #rep-print .nc-h{display:flex;align-items:flex-start;justify-content:space-between;gap:3mm;padding-bottom:2.2mm;
@@ -288,8 +296,19 @@
 /* ---- the nonconformity register: one card per department ----
    This is the one place the reader scans many short items, so the row spacing and the
    figures in the card header carry the design; borders do the least work. */
-.rep-ui .nc-grid{column-count:2;column-gap:22px;margin-top:4px}
-.rep-ui .nc-grid>.nc-card{display:inline-block;width:100%;vertical-align:top;margin:0 0 22px}
+.rep-ui .nc-bar{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:0 0 26px}
+.rep-ui .nc-bl{font-size:13px;color:var(--mut);margin-right:2px}
+.rep-ui .nc-chip{appearance:none;-webkit-appearance:none;border:1px solid var(--line);background:var(--card);color:var(--ink);
+  font:inherit;font-size:13px;line-height:1;padding:7px 13px 8px;border-radius:999px;cursor:pointer}
+.rep-ui .nc-chip:hover{border-color:#c3d0d4}
+.rep-ui .nc-chip.on{background:var(--ink);border-color:var(--ink);color:#fff}
+.rep-ui .nc-blk+.nc-blk{margin-top:38px}
+.rep-ui .nc-bh{display:flex;align-items:baseline;justify-content:space-between;gap:18px;
+  padding:0 2px 12px;margin:0 0 20px;border-bottom:1px solid var(--line)}
+.rep-ui .nc-bt{margin:0;font-size:22px;font-weight:600;line-height:1.2;letter-spacing:-.01em;color:var(--ink)}
+.rep-ui .nc-bf{display:flex;gap:20px;flex:0 0 auto}
+.rep-ui .nc-grid{display:flex;align-items:flex-start;gap:22px;margin-top:4px}
+.rep-ui .nc-col{flex:1 1 0;min-width:0;display:flex;flex-direction:column;gap:22px}
 .rep-ui .nc-card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:20px 22px 6px;min-width:0}
 .rep-ui .nc-h{display:flex;align-items:flex-start;justify-content:space-between;gap:18px;padding:0 0 14px;border-bottom:1px solid var(--hair)}
 .rep-ui .nc-dep{margin:0;font-size:19px;font-weight:600;line-height:1.25;color:var(--ink);letter-spacing:-.01em}
@@ -352,7 +371,16 @@
   .rep-ui .fld{flex:1 1 42%}
   .rep-ui .pg-h{gap:14px}
   .rep-ui .qt .pt{min-width:190px}
-  .rep-ui .nc-grid{column-count:1}
+  .rep-ui .nc-bar{gap:6px;margin-bottom:18px}
+  .rep-ui .nc-chip{font-size:12px;padding:6px 11px 7px}
+  .rep-ui .nc-blk+.nc-blk{margin-top:28px}
+  .rep-ui .nc-bh{flex-wrap:wrap;gap:8px;padding-bottom:10px;margin-bottom:16px}
+  .rep-ui .nc-bt{font-size:19px}
+  .rep-ui .nc-bf{gap:16px}
+  .rep-ui .nc-bf .nc-cnt b{font-size:18px}
+  .rep-ui .nc-grid{display:block}
+  .rep-ui .nc-col{gap:16px}
+  .rep-ui .nc-col+.nc-col{margin-top:16px}
   .rep-ui .nc-card{padding:16px 16px 4px;border-radius:12px}
   .rep-ui .nc-h{gap:12px;padding-bottom:12px}
   .rep-ui .nc-dep{font-size:17px}
