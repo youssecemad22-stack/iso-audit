@@ -703,16 +703,17 @@ function dashView(){
     return `<select data-a="dashpsel"><optgroup label="Quarter">${qo}</optgroup><optgroup label="Month">${mo}</optgroup></select>`;
   })();
 
-  const restBlocks = hasAudit ? `
-  <div class="drow r3">
-    <div class="card${matrixHtml?'':' card-empty'}">${cardHead(depSel?'Department by site':'Process by site',depSel?'conformity % for this department':'conformity % by process and site','')}${matrixHtml}<p class="cline">${esc(matrixLine)}</p></div>
-    <div class="card${mv.length?'':' card-empty'}">${cardHead(`Movement since ${PS(prev)}`,'points gained or lost','pts')}${mvHtml}<p class="cline">${esc(mvLine)}</p></div>
-  </div>
-
-  <div class="drow r3">
-    <div class="card${top.length?'':' card-empty'}">${cardHead('Repeat findings','findings failing more than once',`${kind==='m'?'months':'quarters'} failed`)}${repHtml}<p class="cline">${esc(repLine)}</p></div>
-    <div class="card${cdTop.length?'':' card-empty'}">${cardHead('Open CARs by department','who holds them, and how long',`${openNow.length} open`)}${cdHtml}<p class="cline">${esc(cdLine)}</p></div>
-  </div>`
+  const cardMatrix=`<div class="card${matrixHtml?'':' card-empty'}">${cardHead(depSel?'Department by site':'Process by site',depSel?'conformity % for this department':'conformity % by process and site','')}${matrixHtml}<p class="cline">${esc(matrixLine)}</p></div>`;
+  const cardMv=`<div class="card${mv.length?'':' card-empty'}">${cardHead(`Movement since ${PS(prev)}`,'points gained or lost','pts')}${mvHtml}<p class="cline">${esc(mvLine)}</p></div>`;
+  const cardRep=`<div class="card${top.length?'':' card-empty'}">${cardHead('Repeat findings','findings failing more than once',`${kind==='m'?'months':'quarters'} failed`)}${repHtml}<p class="cline">${esc(repLine)}</p></div>`;
+  const cardDep=`<div class="card${cdTop.length?'':' card-empty'}">${cardHead('Open CARs by department','who holds them, and how long',`${openNow.length} open`)}${cdHtml}<p class="cline">${esc(cdLine)}</p></div>`;
+  /* when both lower panels are empty their two compact cards sit together, so the columns end level */
+  const lowerRows=(!mv.length&&!top.length)
+    ? `<div class="drow r3">${cardMatrix}${cardDep}</div>
+  <div class="drow r3">${cardMv}${cardRep}</div>`
+    : `<div class="drow r3">${cardMatrix}${cardMv}</div>
+  <div class="drow r3">${cardRep}${cardDep}</div>`;
+  const restBlocks = hasAudit ? lowerRows
   : `
   <div class="drow r3">
   <div class="card card-empty">${cardHead(depSel?'Department by site':'Process by site',PL(cur),'')}
