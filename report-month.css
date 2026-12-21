@@ -247,15 +247,27 @@
 
 
 .rep-ui .tsc{overflow-x:auto;-webkit-overflow-scrolling:touch;scrollbar-width:thin;margin:0 -2px;padding:0 2px}
+
+/* screen tables: a real gutter between columns, so "ISO ref" and "CAR" stay two labels
+   and a reference number never runs into a CAR number */
+.rep-ui thead th{padding-right:20px}
+.rep-ui tbody td{padding-right:20px}
+.rep-ui .qt .mono{padding-left:20px}
+.rep-ui .qt th.num{min-width:104px;padding-left:18px}
+.rep-ui .qt td.num{min-width:104px;padding-left:18px}
+
 @media (max-width:700px){
-  .rep-ui .tsc table.qt{min-width:540px}
+  .rep-ui .tsc{-webkit-mask-image:linear-gradient(to right,#000 86%,rgba(0,0,0,0.15));mask-image:linear-gradient(to right,#000 86%,rgba(0,0,0,0.15))}
+  .rep-ui .tsc table.qt{min-width:660px}
+  .rep-ui .tsc table.qt th,.rep-ui .tsc table.qt td{padding-right:16px}
   .rep-ui .rep-tabs{gap:2px}
   .rep-ui .rep-tabs button{font-size:13px;padding:9px 10px}
 }
 
 
 @media (max-width:700px){
-  .rep-ui .tsc-mx table.an-mx{min-width:640px}
+  .rep-ui .tsc-mx table.an-mx{min-width:780px}
+  .rep-ui .tsc-mx table.an-mx th{white-space:nowrap}
   .rep-ui .an-legend{gap:4px 10px;font-size:12px}
   .rep-ui .an-mx th{font-size:11px}
 }

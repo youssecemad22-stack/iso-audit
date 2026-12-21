@@ -52,19 +52,46 @@ function header(slide,m,eyebrow,title,lede){
   rule(slide,L,1.60,CW,C.line,0.008);
 }
 function table(slide,cols,rows,o){
+  /* drawn as rows of text on a banded background rather than a native table:
+     a native table's graphicFrame takes an id the shape counter then reuses,
+     which is what makes PowerPoint offer to repair the file.
+     o.autoRow lets a row grow when its text wraps, so no cell can run into the
+     row below it. */
   o=o||{};
-  const head=cols.map(c=>({text:c[0],options:{bold:true,color:C.mut,fontSize:o.hdrSize||7.5,align:c[2]||'left',fill:R(C.bg)}}));
-  const body=rows.map((row,ri)=>row.map((cell,ci)=>{
-    const c=(cell&&typeof cell==='object'&&!Array.isArray(cell)&&cell.text!==undefined)?cell:{text:cell};
-    return {text:String(c.text==null?'':c.text),options:{
-      fontSize:c.size||o.size||9,bold:!!c.bold,color:c.color||C.ink,
-      align:c.align||(cols[ci]&&cols[ci][2])||'left',
-      fill:R(c.fill||((o.band!==false&&ri%2===1)?C.bg:C.white)),valign:'middle'}};
-  }));
-  slide.addTable([head].concat(body),{
-    x:L,y:o.y||1.80,colW:cols.map(c=>c[1]),
-    border:{type:'none'},fontFace:FONT,margin:0.05,autoPage:false,
-    rowH:o.rowH||0.30,valign:'middle'});
+  const x0=(o.colX==null?L:o.colX), y0=o.y||1.80, rowH=o.rowH||0.30;
+  const xs=[]; let x=x0;
+  cols.forEach(c=>{ xs.push(x); x+=c[1]; });
+  const cellOf=(cell)=>(cell&&typeof cell==='object'&&!Array.isArray(cell)&&cell.text!==undefined)?cell:{text:cell};
+  const heightOf=(row)=>{
+    if(!o.autoRow) return rowH;
+    let h=rowH;
+    row.forEach((cell,ci)=>{
+      const c=cellOf(cell), sz=c.size||o.size||9;
+      const w=Math.max(0.3,cols[ci][1]-0.14);
+      const cpl=Math.max(6,(w)/(sz*0.0068));
+      const n=Math.max(1,Math.ceil(String(c.text==null?'':c.text).length/cpl));
+      h=Math.max(h,n*sz*1.32/72);
+    });
+    return h;
+  };
+  rect(slide,x0,y0,CW,rowH,C.bg);
+  cols.forEach((c,i)=>{
+    text(slide,String(c[0]),{x:xs[i]+0.06,y:y0,w:Math.max(0.2,c[1]-0.12),h:rowH,size:o.hdrSize||7.5,
+      bold:true,color:C.mut,align:c[2]||'left',anchor:'middle'});
+  });
+  let y=y0+rowH;
+  rows.forEach((row,ri)=>{
+    const rh=heightOf(row);
+    if(o.band!==false&&ri%2===1) rect(slide,x0,y,CW,rh,C.bg);
+    row.forEach((cell,ci)=>{
+      const c=cellOf(cell);
+      const al=c.align||(cols[ci]&&cols[ci][2])||'left';
+      text(slide,String(c.text==null?'':c.text),{x:xs[ci]+0.06,y:y,w:Math.max(0.2,cols[ci][1]-0.12),h:rh,
+        size:c.size||o.size||9,bold:!!c.bold,color:c.color||C.ink,align:al,anchor:o.autoRow?'top':'middle',line:1.1});
+    });
+    y+=rh;
+  });
+  return y;
 }
 
 /* ---------- 1. cover ---------- */
@@ -108,7 +135,7 @@ function summary(pptx,m,n){
   text(s,H.fp(t.conf)+' this month · '+H.fp(m.prev_quarter.conf)+' last quarter',{x:rx,y:2.50,w:rw-1.1,h:0.22,size:9,color:C.mut});
 
   text(s,'How the '+t.items+' audited points fell',{x:rx,y:3.06,w:rw,h:0.22,size:8,bold:true,color:C.mut,caps:true});
-  let x=rx; const segs=[[t.conforming,C.grn],[t.minor,C.amb],[t.major,C.red]];
+  let x=rx; const segs=[[t.conforming,C.acc],[t.minor,'9FB3B8'],[t.major,C.deep]];
   segs.forEach(sg=>{ const w=t.items?rw*sg[0]/t.items:0; rect(s,x,3.36,Math.max(w,0.05),0.30,sg[1]); x+=w; });
   text(s,'Conforming '+t.conforming+'  ·  Minor '+t.minor+'  ·  Major '+t.major,{x:rx,y:3.74,w:rw,h:0.22,size:9,color:C.mut});
 
@@ -186,19 +213,19 @@ function minors(pptx,m,n){
     footer(s,m,n); return;
   }
   const per=21;
-  const cols=[['#',0.5,'right'],['Nonconformity',4.6,'left'],['ISO ref',0.95,'left'],
-    ['Site · Department',2.55,'left'],['CAR',1.15,'left'],['Due',1.05,'left'],['Status',1.09,'left']];
+  const cols=[['#',0.45,'right'],['Nonconformity',5.35,'left'],['ISO ref',0.85,'left'],
+    ['Site · Department',2.25,'left'],['CAR',1.05,'left'],['Due',0.95,'left'],['Status',0.93,'left']];
   for(let ci=0;ci*per<items.length;ci++){
     const chunk=items.slice(ci*per,(ci+1)*per);
     const s=pptx.addSlide();
     const start=ci*per+1;
     header(s,m,'Findings',ci?'Minor nonconformities (continued)':'Minor nonconformities',
       'Findings '+start+' to '+(start+chunk.length-1)+' of '+items.length+'. Every one carries a corrective action request.');
-    const rows=chunk.map((f,k)=>[{text:String(start+k),color:C.mut,size:7.5},f.point,
-      {text:f.iso,color:C.mut,size:7.5},{text:f.site+' · '+f.dept,size:7.5,color:C.mut},
-      {text:f.car_no,size:7.5},{text:f.due?H.dmy(f.due):'—',size:7.5,color:C.mut},
-      {text:f.status||'—',size:7.5,bold:true,color:f.status==='closed'?C.grn:C.amb}]);
-    table(s,cols,rows,{y:1.78,rowH:0.225,hdrSize:7,size:7.5});
+    const rows=chunk.map((f,k)=>[{text:String(start+k),color:C.mut,size:7},f.point,
+      {text:f.iso,color:C.mut,size:7},{text:f.site+' · '+f.dept,size:7,color:C.mut},
+      {text:f.car_no,size:7},{text:f.due?H.dmy(f.due):'—',size:7,color:C.mut},
+      {text:f.status||'—',size:7,bold:true,color:f.status==='closed'?C.deep:C.mut}]);
+    table(s,cols,rows,{y:1.78,rowH:0.215,hdrSize:7,size:7,autoRow:true});
     footer(s,m,n+ci);
   }
   return ci_count(items,per);
@@ -217,7 +244,7 @@ function cars(pptx,m,n){
     ['Open at report date',{text:String(c.open),bold:true}],
     ['Open and major',String(c.open_major)],
     ['Open with a due date',String(c.with_due)],
-    ['Overdue',{text:c.with_due?String(c.overdue):'not measurable',bold:true,color:C.amb}],
+    ['Overdue',{text:c.with_due?String(c.overdue):'not measurable',bold:true,color:C.mut}],
     ['Oldest open CAR',c.oldest_age==null?'—':c.oldest_age+' days'],
     ['Median open CAR',c.median_age==null?'—':c.median_age+' days'],
     ["Share of the month's CARs closed in-month",pctClosed==null?'—':pctClosed+'%']];
@@ -292,7 +319,7 @@ function read(pptx,m,n){
 function dashed(s,x1,y1,x2,y2,color){
   const up=y2<y1;
   s.addShape('line',{x:x1,y:up?y2:y1,w:Math.abs(x2-x1),h:Math.abs(y2-y1),
-    line:{color:color||C.red,width:0.9,dashType:'dash'},flipV:up});
+    line:{color:color||C.ink,width:0.9,dashType:'dash'},flipV:up});
 }
 function solid(s,x1,y1,x2,y2,color,width){
   const up=y2<y1;
@@ -317,8 +344,8 @@ function lineChart(s,m,x,y,w,h){
     solid(s,px,Y(v),px+pw,Y(v),'E6EDEF',0.6);
     text(s,String(v)+'%',{x:x,y:Y(v)-0.10,w:padL-0.04,h:0.18,size:7,color:C.mut,align:'right'});
   });
-  dashed(s,px,Y(a.target),px+pw,Y(a.target),C.red);
-  text(s,'target '+a.target+'%',{x:px+pw-1.1,y:Y(a.target)-0.22,w:1.1,h:0.18,size:7,color:C.red,align:'right'});
+  dashed(s,px,Y(a.target),px+pw,Y(a.target),C.ink);
+  text(s,'target '+a.target+'%',{x:px+pw-1.1,y:Y(a.target)-0.22,w:1.1,h:0.18,size:7,color:C.ink,align:'right'});
   if(a.avg!=null){
     dashed(s,px,Y(a.avg),px+pw,Y(a.avg),'8FA3AB');
     text(s,'avg '+a.avg+'%',{x:px+pw-1.0,y:Y(a.avg)+0.03,w:1.0,h:0.18,size:7,color:C.mut,align:'right'});
@@ -534,11 +561,12 @@ function analysisRank(pptx,m,n){
   if(r.empty){ text(s,r.line,{x:L,y:2.30,w:11.6,h:0.5,size:11,color:C.ink}); }
   else{
     const x0=L, xb=L+3.5, bw=5.2, y0=2.12, step=0.42;
+    const weakest=Math.min.apply(null,r.rows.slice(0,10).map(x=>x.conf==null?100:x.conf));
     r.rows.slice(0,10).forEach((row,i)=>{
       const y=y0+i*step;
       text(s,row.name,{x:x0,y:y,w:3.4,h:0.3,size:10,color:C.ink});
       rect(s,xb,y+0.07,bw,0.18,'EEF3F4');
-      rect(s,xb,y+0.07,Math.max(0.04,bw*(row.conf||0)/100),0.18,row.conf>=85?'1F9D62':row.conf>=75?'5CB87F':row.conf>=65?'E8B83B':row.conf>=55?'E08A3C':'D64545');
+      rect(s,xb,y+0.07,Math.max(0.04,bw*(row.conf||0)/100),0.18,row.conf===weakest?C.red:C.acc);
       text(s,row.conf==null?'—':row.conf.toFixed(1)+'%',{x:xb+bw+0.12,y:y,w:1.0,h:0.3,size:10,bold:true,color:C.ink});
       text(s,row.points+' pts · '+row.sites+(row.sites===1?' site':' sites'),{x:xb+bw+1.15,y:y,w:2.6,h:0.3,size:9,color:C.mut});
     });
