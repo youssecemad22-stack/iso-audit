@@ -16,7 +16,7 @@ const monthKey = iso => iso.slice(0,7);
 
 /* ---------------- translations ---------------- */
 const T = {
-ar:{app:'نظام الأوديت',dash:'لوحة المتابعة',audits:'الأوديتات',cars:'الـ CAR',nc:'قايمة الـ NC',docs:'المستندات',admin:'الإدارة',logout:'خروج',login:'دخول',signup:'حساب جديد',email:'الايميل',password:'الباسورد',fullname:'الاسم',
+ar:{app:'نظام الأوديت',dash:'لوحة المتابعة',audits:'الأوديتات',cars:'الـ CAR',nc:'قايمة الـ NC',docs:'المستندات',pol:'Policies',admin:'الإدارة',logout:'خروج',login:'دخول',signup:'حساب جديد',email:'الايميل',password:'الباسورد',fullname:'الاسم',
  loginSub:'سجل دخولك لمتابعة الأوديت',haveAcc:'عندي حساب',noAcc:'مفيش حساب؟ اعمل واحد',pendingT:'حسابك مستني الموافقة',pendingP:'مدير النظام لازم يحدد صلاحياتك (القسم والمكان). كلمه وهيفتحلك.',
  site:'المكان',dept:'القسم',allSites:'كل الأماكن',allDeps:'كل الأقسام',from:'من شهر',to:'إلى شهر',
  kAudits:'أوديتات',kPoints:'نقاط تم فحصها',kConf:'نسبة المطابقة',kNC:'عدم مطابقة',kOpen:'CAR مفتوحة',report:'تقرير الـCEO',plan:'Audit Plan',kOver:'CAR متأخرة',kMajor:'Major مفتوحة',
@@ -34,7 +34,7 @@ ar:{app:'نظام الأوديت',dash:'لوحة المتابعة',audits:'ال�
  ctx:'لكل مكان',all:'الكل',demo:'نسخة تجريبية: البيانات على المتصفح بس. بدّل الدور:',view:'فتح',actionsC:'إجراءات',
  roleHelp:'مدير النظام يشوف كل الأماكن. مدير المكان يشوف مكانه بس. مدير القسم يشوف قسمه في مكانه بس.',
  count:'العدد',carsOpenSite:'مفتوحة',lastAudit:'آخر أوديت',reqSite:'اختار المكان والقسم',dueSoon:'قريب'},
-en:{app:'Audit System',dash:'Dashboard',audits:'Audits',cars:'CARs',nc:'NC list',admin:'Admin',docs:'Documents',logout:'Sign out',login:'Sign in',signup:'Create account',email:'Email',password:'Password',fullname:'Full name',
+en:{app:'Audit System',dash:'Dashboard',audits:'Audits',cars:'CARs',nc:'NC list',admin:'Admin',docs:'Documents',pol:'Policies',logout:'Sign out',login:'Sign in',signup:'Create account',email:'Email',password:'Password',fullname:'Full name',
  loginSub:'Sign in to follow your audits',haveAcc:'I have an account',noAcc:'No account? Create one',pendingT:'Your account is waiting for approval',pendingP:'The system owner must assign your access (department and site). Ask them to open it.',
  site:'Site',dept:'Department',allSites:'All sites',allDeps:'All departments',from:'From month',to:'To month',
  report:'CEO report',plan:'Audit Plan',kAudits:'Audits',kPoints:'Points checked',kConf:'Conformity',kNC:'Nonconformities',kOpen:'Open CARs',kOver:'Overdue CARs',kMajor:'Open Majors',
@@ -125,6 +125,10 @@ if (CFG.mode === 'demo') {
   DB.docsLoad=async()=>{ const p=store.profiles.find(x=>x.id===store.me); const docs=(store.documents||[]).filter(d=>dvis(p,d)); return {docs,vers:(store.doc_versions||[]).filter(v=>docs.some(d=>d.id===v.document_id)).sort((a,b)=>b.id-a.id)}; };
   DB.verAdd=async(doc,vm,file)=>{ const data=await rd(file); store.doc_versions=store.doc_versions||[]; const r=Object.assign({id:++store.seq,document_id:doc.id,site_id:doc.site_id,uploaded_at:new Date().toISOString(),file_path:doc.site_id+'/'+file.name,file_name:file.name,file_size:file.size,mime_type:file.type,file_data:data},vm); store.doc_versions.push(r); save(); return r; };
   DB.docCreate=async(m,vm,file)=>{ store.documents=store.documents||[]; if(store.documents.find(d=>d.site_id===m.site_id&&d.code.toLowerCase()===m.code.toLowerCase())) throw new Error('This code already exists for this site'); const d=Object.assign({id:++store.seq,created_at:new Date().toISOString(),status:'draft'},m); store.documents.push(d); await DB.verAdd(d,vm,file); return d; };
+  DB.polLoad=async()=>({policies:(store.policies||[]),files:(store.policy_files||[])});
+  DB.polSave=async(p,patch,note)=>{ const a=String(p.current_version||'1.0').split('.'); const vnum=((+a[0]||1)+1)+'.0'; store.policies=(store.policies||[]).map(x=>String(x.id)===String(p.id)?Object.assign({},x,patch,{current_version:vnum}):x); store.policy_versions=(store.policy_versions||[]).concat([Object.assign({},p,patch,{policy_id:p.id,version:vnum,note:note||null})]); save(); return Object.assign({},p,patch,{current_version:vnum}); };
+  DB.polVersions=async(id)=>(store.policy_versions||[]).filter(v=>String(v.policy_id)===String(id));
+  DB.polCreate=async(row)=>{ store.policies=store.policies||[]; const r=Object.assign({id:++store.seq},row); store.policies.push(r); save(); return r; };
   DB.fileOpen=async(v)=>{ const w=window.open(); if(w){ w.document.write('<iframe src="'+v.file_data+'" style="border:0;width:100%;height:100%"></iframe>'); } };
   DB.docDelete=async(d)=>{ store.documents=(store.documents||[]).filter(x=>x.id!==d.id); store.doc_versions=(store.doc_versions||[]).filter(v=>v.document_id!==d.id); save(); };
   DB.demoProfiles=()=>store.profiles;
@@ -196,6 +200,14 @@ if (CFG.mode === 'demo') {
   DB.verAdd=async(doc,vm,file)=>{ const path=await upl(doc.site_id,doc.code,file); try{ return (await api('/rest/v1/document_versions',{method:'POST',headers:{Prefer:'return=representation'},body:JSON.stringify(Object.assign({},vm,{document_id:doc.id,site_id:doc.site_id,file_path:path,file_name:file.name,file_size:file.size,mime_type:file.type||null}))}))[0]; }catch(e){ await rmf(path); throw e; } };
   DB.docCreate=async(m,vm,file)=>{ let d; try{ d=(await api('/rest/v1/documents',{method:'POST',headers:{Prefer:'return=representation'},body:JSON.stringify(Object.assign({status:'draft'},m))}))[0]; }catch(e){ throw new Error(/duplicate|unique/i.test(e.message)?'This code already exists for this site':e.message); } /* a letter logged without its scan is recoverable, a letter silently deleted is not: keep the row and report the file failure */
     if(file&&vm){ try{ await DB.verAdd(d,vm,file); }catch(e){ d.file_error=(e&&e.message)||String(e); } } return d; };
+  DB.polLoad=async()=>{ const [p,f]=await Promise.all([api('/rest/v1/policies?select=*&order=sort.asc,id.asc&limit=2000'),api('/rest/v1/policy_files?select=*&order=id.asc&limit=2000')]); return {policies:p||[],files:f||[]}; };
+  DB.polSave=async(p,patch,note)=>{ const a=String(p.current_version||'1.0').split('.'); const vnum=((+a[0]||1)+1)+'.0';
+    const next=Object.assign({},patch,{current_version:vnum,updated_at:new Date().toISOString()});
+    await api('/rest/v1/policies?id=eq.'+p.id,{method:'PATCH',headers:{Prefer:'return=representation'},body:JSON.stringify(next)});
+    await api('/rest/v1/policy_versions',{method:'POST',headers:{Prefer:'return=representation'},body:JSON.stringify([Object.assign({},next,{policy_id:p.id,version:vnum,note:note||null,saved_by:(S.profile&&S.profile.full_name)||'',saved_at:new Date().toISOString()})])});
+    return Object.assign({},p,next); };
+  DB.polVersions=async(id)=>(await api('/rest/v1/policy_versions?policy_id=eq.'+id+'&select=*&order=version.desc'))||[];
+  DB.polCreate=async(row)=>{ const r=await api('/rest/v1/policies',{method:'POST',headers:{Prefer:'return=representation'},body:JSON.stringify([row])}); return (r&&r[0])||row; };
   DB.fileOpen=async(v)=>{ const w=window.open('','_blank'); try{ const r=await api('/storage/v1/object/sign/site-docs/'+encPath(v.file_path),{method:'POST',body:JSON.stringify({expiresIn:120})}); const u=URL_+'/storage/v1'+r.signedURL; if(w) w.location.href=u; else location.href=u; }catch(e){ if(w) w.close(); throw e; } };
   DB.docDelete=async(d,vers)=>{ await api('/rest/v1/documents?id=eq.'+d.id,{method:'DELETE'}); for(const v of vers) await rmf(v.file_path); };
   DB.setPassword=async(id,pw)=>api('/rest/v1/rpc/admin_set_password',{method:'POST',body:JSON.stringify({p_user:id,p_password:pw})});
@@ -261,7 +273,7 @@ const pct=(a,b)=>b?Math.round(a*100/b):null;
 
 /* ---------------- views ---------------- */
 function layout(inner){
-  const links=[['#/dash','dash'],['#/audits','audits'],['#/reports','reports'],['#/plan','plan'],['#/cars','cars'],['#/nc','nc'],...(DOCS_ON?[['#/docs','docs']]:[]),/* CEO report hidden for now: ['#/ceo','report'] */]; if(role()==='owner') links.push(['#/admin','admin']);
+  const links=[['#/dash','dash'],['#/audits','audits'],['#/reports','reports'],['#/plan','plan'],['#/cars','cars'],['#/nc','nc'],...(DOCS_ON?[['#/docs','docs']]:[]),['#/pol','pol'],/* CEO report hidden for now: ['#/ceo','report'] */]; if(role()==='owner') links.push(['#/admin','admin']);
   const cur=S.route.split('/')[1]||'dash';
   const demo = CFG.mode==='demo' ? `<div class="demo-bar">${t('demo')} <select id="demoRole">${DB.demoProfiles().map(p=>`<option value="${p.id}" ${p.id===S.user.id?'selected':''}>${esc(p.full_name)} (${esc(p.role)})</option>`).join('')}</select></div>`:'';
   return demo+`<style>
@@ -1656,6 +1668,7 @@ function view(){
     case 'cars': return carsView();
     case 'car': return carView(b);
     case 'docs': if(S.docs==null){ loadDocs().then(r=>{render();}).catch(e=>{S.docs={docs:[],vers:[]};S.docFolders=S.docFolders||[];S.err=e.message;render();}); return layout(`<h1>${t('docs')}</h1><div class="empty">…</div>`); } return b?docDetail(+b):docsView();
+    case 'pol': { const P=S.route.split('/'); if(!b) return polRoots(); if(b==='s') return polSection(c); if(b==='new') return polNewPage(); if(P[3]==='v') return polVersionPage(b,P[4]); if(c==='edit') return polEditPage(b); return polDoc(b); }
     case 'nc': return ncView();
     case 'ceo': return ceoView();
     case 'doc': if(b==='master'){ if(S.docs==null){ loadDocs().then(r=>{render();}).catch(e=>{S.docs={docs:[],vers:[]};S.docFolders=S.docFolders||[];render();}); return layout(`<div class="empty">…</div>`); } return docMaster(decodeURIComponent(c||'')); } return b==='car'?docCar(c):b==='audit'?docAudit(c):docNc(+c);
@@ -1735,6 +1748,306 @@ async function route(){
   if(!h.startsWith('#/audit/')) S.draft=null;
     if(!/^#\/doc/.test(h)) S.notice=''; S.err=''; S.confirmDel=false; S.route=h; render();
 }
+/* ---------------- policies ---------------- */
+const POL_KIND={policy:'Policy',sop:'SOP',unset:'Unset'};
+const POL_STAT={published:'Published',draft:'Draft',archived:'Archived'};
+function polState(){ if(!S.pol) S.pol={policies:[],files:[]}; return S.pol; }
+function polById(id){ return polState().policies.filter(p=>String(p.id)===String(id))[0]||null; }
+function polFileName(t){ const s=String(t||''); if(!/[\u0600-\u06FF]/.test(s)) return `<bdi>${esc(s)}</bdi>`;
+  const i=s.lastIndexOf('.'); if(i<=0) return `<bdi>${esc(s)}</bdi>`;
+  return `<span style="display:inline-block;vertical-align:bottom" dir="auto">${esc(s.slice(0,i))}</span><span dir="ltr">${esc(s.slice(i))}</span>`; }
+function polFiles(id){ return polState().files.filter(f=>String(f.policy_id)===String(id)); }
+function polChildren(id){ const rank=p=>/^\s*process documents\s*$/i.test(String(p.title||''))?0:1;
+  return polState().policies.filter(p=>String(p.parent_id||'')===String(id||'')).sort((a,b)=>(id?0:(rank(a)-rank(b)))||((+a.sort||0)-(+b.sort||0))||String(a.title||'').localeCompare(String(b.title||''))); }
+function polDesc(id){ const out=[]; (function w(x){ polChildren(x).forEach(c=>{ out.push(c); w(c.id); }); })(id); return out; }
+function polPath(id){ const out=[]; let n=polById(id),g=0; while(n&&g++<12){ out.unshift(n); n=n.parent_id?polById(n.parent_id):null; } return out; }
+function polHasText(p){ return !!(p&&p.body_text&&String(p.body_text).trim()); }
+function polKindChip(k){ const m={policy:['#e8f5f1','#0d7a68'],sop:['#eef2f7','#3f5b74'],unset:['#f3f5f6','#657780']}; const c=m[k]||m.policy;
+  return `<span class="pl-chip" style="background:${c[0]};color:${c[1]}">${POL_KIND[k]||POL_KIND.policy}</span>`; }
+function polStatChip(s){ const m={published:['#f4f6f7','#54646d'],draft:['#fdf3e0','#8a5b00'],archived:['#eff1f2','#6b7c85']}; const c=m[s]||m.published;
+  return `<span class="pl-chip" style="background:${c[0]};color:${c[1]}">${POL_STAT[s]||s||''}</span>`; }
+function polExt(url){ const m=String(url||'').match(/\.([A-Za-z0-9]{1,5})(?:$|\?)/); return m?m[1].toLowerCase():''; }
+function polText(html){ const d=document.createElement('div'); d.innerHTML=html||''; return (d.textContent||'').replace(/\s+/g,' ').trim(); }
+function polClean(html){ return String(html||'').replace(/<script[\s\S]*?<\/script>/gi,'').replace(/\son[a-z]+="[^"]*"/gi,''); }
+function polBodyDisplay(html){
+  let h=polClean(html);
+  const m=/<h1[^>]*>[^<]*Document\s*Data[^<]*<\/h1>/i.exec(h);
+  if(m&&m.index<160){ const rest=h.slice(m.index); const end=rest.indexOf('</ul>'); if(end>0&&end<2600) h=(h.slice(0,m.index)+rest.slice(end+5)).trim(); }
+  const d=document.createElement('div'); d.innerHTML=h;
+  /* the source lists already number themselves inside an ordered list, which the browser numbers again: drop the typed number */
+  Array.prototype.forEach.call(d.querySelectorAll('ol'),function(ol){
+    Array.prototype.forEach.call(ol.children,function(li,i){
+      if(!li||li.tagName!=='LI') return;
+      const w=document.createTreeWalker(li,NodeFilter.SHOW_TEXT); const t=w.nextNode(); if(!t) return;
+      const re=new RegExp('^\\s*'+(i+1)+'\\s*[\\.\\)]\\s*');
+      if(re.test(t.nodeValue)) t.nodeValue=t.nodeValue.replace(re,'');
+    });
+  });
+  return d.innerHTML;
+}
+function polLoad(force){
+  if(S.pol&&!force) return Promise.resolve(S.pol);
+  return DB.polLoad().then(r=>{ S.pol=r||{policies:[],files:[]}; S.polErr=''; return S.pol; }).catch(e=>{ S.pol={policies:[],files:[]}; S.polErr=e.message; throw e; });
+}
+function polGate(){
+  if(!S.pol){ if(!S.polLoading){ S.polLoading=true; polLoad().then(()=>{ S.polLoading=false; render(); }).catch(()=>{ S.polLoading=false; render(); }); } return layout(polCss()+`<div class="card"><div class="empty">…</div></div>`); }
+  if(S.polErr) return layout(polCss()+`<div class="card"><div class="err">${esc(S.polErr)}</div></div>`);
+  return null;
+}
+function polCss(){ return `<style>
+.pl-wrap{max-width:1180px;margin:0 auto}
+.pl-head{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;margin:2px 0 18px}
+.pl-head h1{margin:0;font-size:26px;letter-spacing:-.01em;font-weight:600}
+.pl-sub{margin-top:6px;font-size:13px;color:var(--mut)}
+.pl-crumb{font-size:12.5px;color:var(--mut);margin:0 0 14px}
+.pl-crumb a{color:var(--mut);text-decoration:none}
+.pl-crumb a:hover{color:var(--acc)}
+.pl-crumb b{color:var(--ink);font-weight:600}
+.pl-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:14px}
+.pl-sec{display:block;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:20px 20px 18px;text-decoration:none;color:var(--ink);transition:box-shadow .16s ease,border-color .16s ease,transform .16s ease}
+.pl-sec:hover{box-shadow:0 10px 26px rgba(15,61,76,.09);border-color:#cfdde2;transform:translateY(-1px)}
+.pl-sec .nm{font-size:16.5px;font-weight:600;line-height:1.3}
+.pl-sec .mt{margin-top:10px;font-size:12.5px;color:var(--mut);display:flex;gap:14px;flex-wrap:wrap}
+.pl-sec .mt b{color:var(--ink);font-weight:600;font-variant-numeric:tabular-nums}
+.pl-bar{display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 16px;margin-bottom:14px}
+.pl-bar .f{min-width:0}
+.pl-bar input[type=text],.pl-bar input:not([type]){min-width:260px}
+.pl-list{background:var(--card);border:1px solid var(--line);border-radius:16px;overflow:hidden}
+.pl-row{display:grid;grid-template-columns:118px minmax(0,1fr) auto;gap:16px;align-items:center;padding:15px 20px;border-bottom:1px solid #edf1f2;text-decoration:none;color:var(--ink)}
+.pl-row:last-child{border-bottom:0}
+.pl-row:hover{background:#f8fbfb}
+.pl-row .cd{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12.5px;color:var(--pri);white-space:nowrap}
+.pl-row .cd.no{color:#b3c0c5;font-family:inherit;font-size:12px}
+.pl-row .tt{font-size:15px;line-height:1.35;font-weight:500}
+.pl-row .mt{margin-top:3px;font-size:12.5px;color:var(--mut)}
+.pl-row .rt{display:flex;align-items:center;gap:12px;font-size:12.5px;color:var(--mut);white-space:nowrap}
+.pl-chip{display:inline-block;padding:3px 9px;border-radius:999px;font-size:11.5px;font-weight:600;white-space:nowrap}
+.pl-sec-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 20px;border-bottom:1px solid #edf1f2;text-decoration:none;color:var(--ink)}
+.pl-sec-row:last-child{border-bottom:0}
+.pl-sec-row:hover{background:#f8fbfb}
+.pl-sec-row .nm{font-size:14.5px;font-weight:600}
+.pl-doc{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:22px;align-items:start}
+.pl-rail{display:flex;flex-direction:column;gap:14px;position:sticky;top:14px}
+.pl-card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:22px 24px}
+.pl-title{font-size:29px;line-height:1.18;font-weight:600;letter-spacing:-.018em;margin:12px 0 0}
+.pl-meta{display:grid;grid-template-columns:repeat(auto-fit,minmax(128px,1fr));gap:16px 20px;margin-top:20px;padding-top:18px;border-top:1px solid #eef2f3}
+.pl-meta .l{font-size:11.5px;color:var(--mut);letter-spacing:.02em;text-transform:uppercase}
+.pl-meta .v{font-size:13.5px;margin-top:3px}
+.pl-body{font-size:15.5px;line-height:1.78;color:#26383f;max-width:68ch;letter-spacing:.001em}
+.pl-body>*:first-child{margin-top:0}
+.pl-body h1,.pl-body h2{position:relative;font-size:21px;line-height:1.26;font-weight:650;color:#0c3a48;letter-spacing:-.012em;margin:44px 0 16px;padding-top:22px;border-top:1px solid #e8eff0}
+.pl-body h1:first-child,.pl-body h2:first-child{border-top:0;padding-top:0;margin-top:0}
+.pl-body h1::before,.pl-body h2::before{content:"";position:absolute;top:-1px;inset-inline-start:0;width:44px;height:2px;background:var(--acc)}
+.pl-body h3{font-size:17.5px;line-height:1.34;font-weight:650;color:#14262d;letter-spacing:-.006em;margin:32px 0 12px}
+.pl-body h4{font-size:15px;font-weight:650;color:#1f3a44;margin:22px 0 8px}
+.pl-body h5,.pl-body h6{font-size:12.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#5d7078;margin:20px 0 8px}
+.pl-body p{margin:13px 0}
+.pl-body ul,.pl-body ol{margin:12px 0;padding-inline-start:24px}
+.pl-body li{margin:7px 0;padding-inline-start:2px}
+.pl-body li::marker{color:#14a38b}
+.pl-body strong,.pl-body b{font-weight:650;color:#14262d}
+.pl-body em,.pl-body i{font-style:italic;color:#33474f}
+.pl-body a{color:#0d7a68;text-decoration:underline;text-decoration-color:#bfe0d8;text-underline-offset:2px}
+.pl-body a:hover{text-decoration-color:#0d7a68}
+.pl-body table{border-collapse:separate;border-spacing:0;margin:20px 0;font-size:13.5px;width:100%;border:1px solid #e4ecee;border-radius:12px;overflow:hidden}
+.pl-body thead th{background:#f3f8f8;font-weight:650;color:#14262d;border-bottom:1px solid #e4ecee}
+.pl-body th,.pl-body td{padding:11px 14px;text-align:start;border-bottom:1px solid #eef3f4;vertical-align:top}
+.pl-body tbody tr:last-child td{border-bottom:0}
+.pl-body tbody tr:nth-child(even) td{background:#fbfdfd}
+.pl-body img{max-width:100%;height:auto;border-radius:12px;margin:14px 0;border:1px solid #eef3f4;display:block}
+.pl-body figure{margin:20px 0}
+.pl-body blockquote{margin:20px 0;padding:14px 20px;border-inline-start:3px solid var(--acc);background:#f6faf9;border-radius:0 12px 12px 0;color:#2b444d}
+.pl-body hr{border:0;border-top:1px solid #e8eff0;margin:30px 0}
+.pl-body br{line-height:2}
+.pl-files .fr{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid #eef2f3}
+.pl-files .fr:last-child{border-bottom:0;padding-bottom:0}
+.pl-files .nm{font-size:13.5px;line-height:1.35;word-break:break-word}
+.pl-files .mt{font-size:11.5px;color:var(--mut);margin-top:3px}
+.pl-ed{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:22px 24px}
+.pl-ed .f{margin-bottom:0;border:0;background:none;padding:0;display:block;font-size:11.5px;letter-spacing:.02em;text-transform:uppercase;color:var(--mut)}
+.pl-ed .f input,.pl-ed .f select{margin-top:6px;font-size:14px;text-transform:none;letter-spacing:0;color:var(--ink)}
+.pl-ed input,.pl-ed select{width:100%}
+.pl-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:14px 18px}
+.pl-canvas{border:1px solid var(--line);border-radius:12px;padding:22px 24px;min-height:420px;max-height:64vh;overflow:auto;background:#fff;font-size:15px;line-height:1.7}
+.pl-canvas:focus{outline:2px solid #cfe8e2;outline-offset:1px}
+.pl-tools{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 10px}
+.pl-tools button{min-width:38px}
+.pl-empty{padding:44px 20px;text-align:center;color:var(--mut);font-size:13.5px}
+.pl-cap{font-size:11.5px;letter-spacing:.05em;text-transform:uppercase;color:var(--mut);margin:22px 0 9px}
+.pl-lower{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(0,1fr);gap:18px;align-items:start}
+@media(max-width:900px){.pl-lower{grid-template-columns:1fr}}
+@media(max-width:1000px){.pl-doc{grid-template-columns:1fr}.pl-rail{position:static}.pl-row{grid-template-columns:1fr auto}.pl-row .cd{grid-column:1/-1}}
+</style>`; }
+function polHead(title,sub,right){ return `<div class="pl-head"><div><h1>${esc(title)}</h1>${sub?`<div class="pl-sub">${sub}</div>`:''}</div><div class="row">${right||''}</div></div>`; }
+function polCrumb(list){ return `<div class="pl-crumb">${list.map((x,i)=>`${i?' <span style="opacity:.5">/</span> ':''}${x.href?`<a href="${x.href}">${esc(x.t)}</a>`:`<b>${esc(x.t)}</b>`}`).join('')}</div>`; }
+function pn(n,w){ return n+' '+w+(n===1?'':'s'); }
+function polIsSection(p){ return !!p&&(p.node_type?p.node_type==='section':polChildren(p.id).length>0); }
+function polStats(id){ const kids=polDesc(id); const secs=kids.filter(polIsSection).length; const docs=kids.length-secs;
+  const files=polFiles(id).length+kids.reduce((n,p)=>n+polFiles(p.id).length,0); const codes=kids.filter(p=>!polIsSection(p)&&String(p.code||'').trim()).length;
+  return {docs:docs,secs:secs,files:files,codes:codes,n:kids.length}; }
+function polLast(id){ const kids=polDesc(id).map(p=>String(p.updated_at||'')).filter(Boolean).sort(); return kids.length?kids[kids.length-1]:''; }
+function polBar(){
+  const q=S.polQ||(S.polQ={q:'',kind:'',status:'',nocode:false});
+  return `<div class="pl-bar"><label class="f" style="flex:1 1 300px">Search<input id="polQ" type="text" value="${esc(q.q)}" placeholder="title, code, department or the text itself" autocomplete="off"></label>
+  <label class="f">Kind<select data-pq="kind"><option value="">Any</option>${Object.keys(POL_KIND).map(k=>`<option value="${k}" ${q.kind===k?'selected':''}>${POL_KIND[k]}</option>`).join('')}</select></label>
+  <label class="f">Status<select data-pq="status"><option value="">Any</option>${Object.keys(POL_STAT).map(k=>`<option value="${k}" ${q.status===k?'selected':''}>${POL_STAT[k]}</option>`).join('')}</select></label>
+  <label class="f" style="display:flex;align-items:center;gap:8px;padding-bottom:10px"><input type="checkbox" data-pq="nocode" ${q.nocode?'checked':''} style="width:auto"> <span class="s" style="color:var(--mut)">No code only</span></label></div>`;
+}
+function polFilter(list){
+  const q=S.polQ||(S.polQ={q:'',kind:'',status:'',nocode:false});
+  let rows=list.slice();
+  if(q.kind) rows=rows.filter(p=>(p.kind||'policy')===q.kind);
+  if(q.status) rows=rows.filter(p=>(p.status||'published')===q.status);
+  if(q.nocode) rows=rows.filter(p=>!String(p.code||'').trim());
+  if(q.q){ const s=q.q.toLowerCase(); rows=rows.filter(p=>((p.title||'')+' '+(p.code||'')+' '+(p.department||'')+' '+(p.body_text||'')).toLowerCase().indexOf(s)>=0); }
+  return rows;
+}
+function polDocRow(p,showPath){
+  const fl=polFiles(p.id).length; const kids=polChildren(p.id); const sec=polIsSection(p); const docs=!sec;
+  const path=showPath?polPath(p.id).slice(0,-1).map(x=>x.title).join(' / '):'';
+  return `<a class="pl-row" href="#/pol/${p.id}"><div class="cd ${p.code?'':'no'}">${esc(p.code||'no code')}</div>
+  <div><div class="tt"><bdi>${esc(p.title)}</bdi></div><div class="mt">${esc(path||p.department||'')}${kids.length?' · '+kids.length+' inside':''}</div></div>
+  <div class="rt">${sec?'<span class="pl-chip" style="background:#f1f4f5;color:#5f737c">Section</span>':polKindChip(p.kind||'policy')}${sec?'':polStatChip(p.status)}${fl?`<span>${fl} file${fl===1?'':'s'}</span>`:''}<span>${p.updated_at?fmt(String(p.updated_at).slice(0,10)):''}</span></div></a>`;
+}
+function polRoots(){
+  const g=polGate(); if(g) return g;
+  const roots=polChildren(null); const st=polState(); const docs=st.policies.filter(p=>!polIsSection(p)).length;
+  const q=S.polQ||(S.polQ={q:'',kind:'',status:'',nocode:false});
+  const searching=!!(q.q||q.kind||q.status||q.nocode);
+  const cards=roots.map(r=>{ const s=polStats(r.id); const last=polLast(r.id);
+    return `<a class="pl-sec" href="#/pol/s/${r.id}"><div class="nm"><bdi>${esc(r.title)}</bdi></div><div class="mt"><span><b>${s.docs}</b> documents</span>${s.secs?`<span><b>${s.secs}</b> section${s.secs===1?'':'s'}</span>`:''}${s.files?`<span><b>${s.files}</b> file${s.files===1?'':'s'}</span>`:''}${last?`<span>updated ${fmt(last.slice(0,10))}</span>`:''}</div></a>`; }).join('');
+  const results=searching?polFilter(st.policies.filter(polHasText)).sort((a,b)=>String(a.title||'').localeCompare(String(b.title||''),undefined,{numeric:true})):null;
+  return layout(polCss()+`<div class="pl-wrap">${polHead(t('pol'),`${st.policies.length} items · ${docs} documents · ${st.policies.length-docs} sections · ${st.files.length} attached files`,canAudit()?`<a class="btn" href="#/pol/new">New document</a>`:'')}
+  ${polBar()}
+  ${searching?`<div class="pl-list">${results.length?results.map(p=>polDocRow(p,true)).join(''):'<div class="pl-empty">Nothing matches that.</div>'}</div>`
+   :`<div class="pl-grid">${cards}</div>${polRootsLower()}`}
+  </div>`);
+}
+function polRootsLower(){
+  const st=polState(); const leaves=st.policies.filter(p=>!polIsSection(p));
+  const recent=leaves.slice().sort((a,b)=>String(b.updated_at||'').localeCompare(String(a.updated_at||''))).slice(0,6);
+  const nocode=leaves.filter(p=>!String(p.code||'').trim()).length;
+  const notext=leaves.filter(p=>!polHasText(p)).length;
+  const missing=new Set(st.files.filter(f=>f.missing).map(f=>String(f.url))).size;
+  const rows=recent.map(p=>`<a class="pl-row" href="#/pol/${p.id}" style="grid-template-columns:118px minmax(0,1fr) auto"><div class="cd ${p.code?'':'no'}">${esc(p.code||'no code')}</div><div><div class="tt"><bdi>${esc(p.title)}</bdi></div><div class="mt">${esc(polPath(p.id).slice(0,-1).map(x=>x.title).join(' / '))}</div></div><div class="rt"><span>${p.updated_at?fmt(String(p.updated_at).slice(0,10)):''}</span></div></a>`).join('');
+  const att=(n,l,href)=>`<div style="display:flex;justify-content:space-between;gap:10px;padding:11px 0;border-bottom:1px solid #eef2f3"><span style="font-size:13.5px">${l}</span><span style="font-size:13.5px;font-weight:600;font-variant-numeric:tabular-nums">${href?`<a href="${href}" style="color:var(--pri);text-decoration:none">${n}</a>`:n}</span></div>`;
+  return `<div class="pl-lower"><div><div class="pl-cap">Recently updated</div><div class="pl-list">${rows||'<div class="pl-empty">Nothing yet.</div>'}</div></div>
+  <div><div class="pl-cap">Worth knowing</div><div class="pl-card" style="padding:6px 20px 14px">${att(pn(leaves.length,'document'),'Documents')}${att(nocode,'Documents with no code')}${att(notext,'Documents with no text')}${att(missing,'Files missing on the old site')}<div style="padding-top:14px"><a class="btn sec sm" href="#/pol/s/all">All documents</a></div></div></div></div>`;
+}
+function polSection(id){
+  const g=polGate(); if(g) return g;
+  const q=S.polQ||(S.polQ={q:'',kind:'',status:'',nocode:false});
+  const searching=!!(q.q||q.kind||q.status||q.nocode);
+  const isAll=String(id)==='all';
+  const node=isAll?null:polById(id);
+  if(!isAll&&!node) return layout(polCss()+`<div class="pl-wrap">${polHead('Not found','')}<div class="pl-card"><a class="btn sec" href="#/pol">Back to Policies</a></div></div>`);
+  const path=isAll?[]:polPath(node.id);
+  const kids=isAll?[]:polChildren(node.id).filter(polIsSection);
+  const list=isAll?polState().policies.filter(p=>!polIsSection(p)):(searching?polDesc(node.id).filter(p=>!polIsSection(p)):polChildren(node.id).filter(p=>!polIsSection(p)));
+  const nat=(x,y)=>String(x||'').localeCompare(String(y||''),undefined,{numeric:true});
+  const rows=polFilter(list).sort((a,b)=>((isAll||searching)?nat(a.title,b.title):0)||((+a.sort||0)-(+b.sort||0))||nat(a.title,b.title));
+  const s=isAll?null:polStats(node.id);
+  const ownFiles=isAll?[]:polFiles(node.id);
+  const ownFileRows=ownFiles.map(f=>`<div class="fr"><div><div class="nm">${polFileName(f.title)}</div><div class="mt">${(polExt(f.url)||'file').toUpperCase()} · ${f.source==='media'?'attached to the page':'linked in the text'}</div></div><div>${f.missing?`<span class="pl-chip" style="background:#fdecec;color:#a32626">missing</span>`:(f.file_path?`<button class="btn sec sm" data-a="polfile" data-v="${esc(f.file_path)}">Open</button>`:`<a class="btn sec sm" href="${esc(f.url)}" target="_blank" rel="noopener">Open</a>`)}</div></div>`).join('');
+  const crumb=polCrumb([{t:t('pol'),href:'#/pol'}].concat(path.map((n,i)=>({t:n.title,href:i===path.length-1?'':`#/pol/s/${n.id}`}))));
+  const sub=isAll?`${pn(rows.length,'document')} across the library`:(`${pn(s.docs,'document')}${s.secs?` · ${pn(s.secs,'section')}`:''}${s.files?` · ${pn(s.files,'file')}`:''}${s.codes?` · ${s.codes} coded`:''}`);
+  const secRows=kids.length?`<div class="pl-list" style="margin-bottom:16px">${kids.map(k=>{ const ks=polStats(k.id); const sec=polIsSection(k);
+    const meta=sec?`${pn(ks.docs,'document')}${ks.files?' · '+pn(ks.files,'file'):''}`:`${esc(k.code||'no code')}`;
+    const right=sec?'<span class="pl-chip" style="background:#f1f4f5;color:#5f737c">Section</span>':polKindChip(k.kind||'policy');
+    return `<a class="pl-sec-row" href="#/pol/${sec?'s/'+k.id:k.id}"><div style="min-width:0"><div class="nm"><bdi>${esc(k.title)}</bdi></div><div style="font-size:12.5px;color:var(--mut);margin-top:3px">${meta}</div></div><div class="rt" style="display:flex;align-items:center;gap:10px">${right}<span style="color:#b3c0c5">›</span></div></a>`; }).join('')}</div>`:'';
+  return layout(polCss()+`<div class="pl-wrap">${crumb}${polHead(isAll?'All documents':node.title,sub,canAudit()?`<a class="btn" href="#/pol/new">New document</a>`:'')}
+  ${polBar()}
+  ${searching?'':secRows}
+  <div class="pl-list">${rows.length?rows.map(p=>polDocRow(p,isAll||searching)).join(''):(ownFiles.length?'':'<div class="pl-empty">Nothing here yet.</div>')}</div>
+  ${(!searching&&ownFiles.length)?`<div class="pl-card pl-files" style="margin-bottom:16px"><div style="font-size:14px;font-weight:600;margin-bottom:6px">Files in this section (${ownFiles.length})</div>${ownFileRows}</div>`:''}
+  </div>`);
+}
+function polDoc(id){
+  const g=polGate(); if(g) return g;
+  const p=polById(id);
+  if(!p) return layout(polCss()+`<div class="pl-wrap">${polHead('Not found','')}<div class="pl-card"><a class="btn sec" href="#/pol">Back to Policies</a></div></div>`);
+  const path=polPath(p.id); const parent=path.length>1?path[path.length-2]:null;
+  const files=polFiles(p.id); const kids=polChildren(p.id);
+  const meta=(l,v)=>`<div><div class="l">${l}</div><div class="v">${v||'<span style="color:#b3c0c5">—</span>'}</div></div>`;
+  const crumb=polCrumb([{t:t('pol'),href:'#/pol'}].concat(path.slice(0,-1).map(n=>({t:n.title,href:`#/pol/s/${n.id}`}))).concat([{t:p.title}]));
+  const fileRows=files.map(f=>`<div class="fr"><div><div class="nm">${polFileName(f.title)}</div><div class="mt">${(polExt(f.url)||'file').toUpperCase()} · ${f.source==='media'?'attached to the page':'linked in the text'}</div></div><div>${f.missing?`<span class="pl-chip" style="background:#fdecec;color:#a32626">missing</span>`:(f.file_path?`<button class="btn sec sm" data-a="polfile" data-v="${esc(f.file_path)}">Open</button>`:`<a class="btn sec sm" href="${esc(f.url)}" target="_blank" rel="noopener">Open</a>`)}</div></div>`).join('');
+  const body=polHasText(p)?`<div class="pl-card"><div class="pl-body" dir="auto">${polBodyDisplay(p.body_html)}</div></div>`:`<div class="pl-card"><div class="pl-empty">This document has no text yet. Use Edit to write it.</div></div>`;
+  return layout(polCss()+`<div class="pl-wrap">${crumb}
+  <div class="pl-doc"><div>
+    <div class="pl-card" style="padding-top:22px;border-top:3px solid #0f3d4c">
+      <div class="row" style="gap:10px;align-items:center">${p.code?`<span class="cd" style="font-family:ui-monospace,Menlo,monospace;font-size:12.5px;color:var(--pri)">${esc(p.code)}</span>`:(polIsSection(p)?'':'<span class="pl-chip" style="background:#f4f6f7;color:#6b7c85">no code</span>')}${polIsSection(p)?'<span class="pl-chip" style="background:#f1f4f5;color:#5f737c">Section</span>':polKindChip(p.kind||'policy')}${polStatChip(p.status)}</div>
+      <h1 class="pl-title"><bdi>${esc(p.title)}</bdi></h1>
+      <div class="pl-meta">${meta('Section',esc(p.department||''))}${meta('Owner',esc(p.owner_name||''))}${meta('Issue date',p.issue_date?fmt(p.issue_date):'')}${meta('Issue no.',esc(p.issue_no||''))}${meta('Revision date',p.revision_date?fmt(p.revision_date):'')}${meta('Revision no.',esc(p.revision_no||''))}${meta('Version',esc(p.current_version||'1.0'))}${meta('Original',p.source_url?`<a href="${esc(p.source_url)}" target="_blank" rel="noopener" style="color:#0d7a68">open</a>`:'')}</div>
+      <div class="row" style="margin-top:18px">${canAudit()?`<a class="btn" href="#/pol/${p.id}/edit">Edit</a>`:''}${parent?`<a class="btn sec" href="#/pol/s/${parent.id}">Back to ${esc(parent.title.length>28?parent.title.slice(0,26)+'…':parent.title)}</a>`:'<a class="btn sec" href="#/pol">Back to Policies</a>'}</div>
+    </div>
+    ${body}
+  </div>
+  <div class="pl-rail">
+    ${files.length?`<div class="pl-card pl-files"><div style="font-size:14px;font-weight:600;margin-bottom:6px">Files (${files.length})</div>${fileRows}</div>`:''}
+    ${(()=>{ const vs=polVersions(p.id); if(!vs.length&&!S.polVers) polLoadVersions(p.id).then(()=>render());
+      if(!vs.length) return '';
+      return `<div class="pl-card"><div style="font-size:14px;font-weight:600;margin-bottom:10px">History</div>${vs.slice().sort((a,b)=>String(b.version).localeCompare(String(a.version),undefined,{numeric:true})).map(v=>`<a class="pl-sec-row" href="#/pol/${p.id}/v/${encodeURIComponent(v.version)}" style="padding:9px 0;border-bottom:1px solid #eef2f3"><div><div class="nm" style="font-size:13px">Version ${esc(v.version)}${String(v.version)===String(p.current_version)?' <span style="color:#0d7a68;font-weight:600">· current</span>':''}</div><div style="font-size:11.5px;color:var(--mut);margin-top:2px">${esc(v.note||'')}</div></div><div style="font-size:11.5px;color:var(--mut)">${v.saved_at?fmt(String(v.saved_at).slice(0,10)):''}</div></a>`).join('')}</div>`; })()}
+    ${kids.length?`<div class="pl-card"><div style="font-size:14px;font-weight:600;margin-bottom:10px">Inside this section</div>${kids.map(k=>`<a class="pl-sec-row" href="#/pol/${k.id}" style="padding:10px 0;border-bottom:1px solid #eef2f3"><div><div class="nm" style="font-size:13.5px"><bdi>${esc(k.title)}</bdi></div><div style="font-size:11.5px;color:var(--mut);margin-top:2px">${esc(k.code||'no code')}</div></div></a>`).join('')}</div>`:''}
+  </div></div>
+  </div>`);
+}
+function polVersions(id){ return (S.polVers&&S.polVers[id])||[]; }
+function polLoadVersions(id){
+  if(S.polVers&&S.polVers[id]) return Promise.resolve(S.polVers[id]);
+  return DB.polVersions(id).then(r=>{ S.polVers=S.polVers||{}; S.polVers[id]=r||[]; return S.polVers[id]; }).catch(()=>{ S.polVers=S.polVers||{}; S.polVers[id]=[]; return []; });
+}
+function polVersionPage(id,ver){
+  const g=polGate(); if(g) return g;
+  const p=polById(id); if(!p) return layout(polCss()+`<div class="pl-wrap">${polHead('Not found','')}</div>`);
+  const list=polVersions(id);
+  if(!S.polVers||!S.polVers[id]){ polLoadVersions(id).then(()=>render()); return layout(polCss()+`<div class="pl-wrap"><div class="card"><div class="empty">…</div></div></div>`); }
+  const v=list.filter(x=>String(x.version)===String(ver))[0];
+  if(!v) return layout(polCss()+`<div class="pl-wrap">${polCrumb([{t:t('pol'),href:'#/pol'},{t:p.title,href:'#/pol/'+p.id},{t:'Version '+ver}])}${polHead('Version not found','')}<div class="pl-card"><a class="btn sec" href="#/pol/${p.id}">Back to the document</a></div></div>`);
+  const crumb=polCrumb([{t:t('pol'),href:'#/pol'},{t:p.title,href:'#/pol/'+p.id},{t:'Version '+v.version}]);
+  const banner=`<div class="pl-card" style="border-color:#e6c46a;background:#fffbf0;margin-bottom:16px"><b style="color:#7a5200">You are reading version ${esc(v.version)}</b><div style="font-size:13px;margin-top:4px">${esc(v.note||'')} · ${esc(v.saved_by||'')} ${v.saved_at?'· '+fmt(String(v.saved_at).slice(0,10)):''}</div><div class="row" style="margin-top:12px"><a class="btn sec sm" href="#/pol/${p.id}">Back to the current version</a></div></div>`;
+  return layout(polCss()+`<div class="pl-wrap">${crumb}${polHead(p.title,'Version '+v.version)}${banner}<div class="pl-card"><div class="pl-body" dir="auto">${polBodyDisplay(v.body_html)}</div></div></div>`);
+}
+function polEditPage(id){
+  const g=polGate(); if(g) return g;
+  const p=polById(id);
+  if(!p) return layout(polCss()+`<div class="pl-wrap">${polHead('Not found','')}</div>`);
+  const f=(l,k,v,type)=>`<label class="f">${l}<input id="pf_${k}" ${type?'type="'+type+'"':''} value="${esc(v||'')}"></label>`;
+  const crumb=polCrumb([{t:t('pol'),href:'#/pol'},{t:p.title,href:'#/pol/'+p.id},{t:'Edit'}]);
+  return layout(polCss()+`<div class="pl-wrap">${crumb}${polHead('Edit','Changes are kept as a new version. The old one stays in the history.')}
+  <div class="pl-ed">
+    <div class="pl-fields">
+      <label class="f" style="grid-column:1/-1">Title<input id="pf_title" value="${esc(p.title||'')}"></label>
+      ${f('Code','code',p.code)}
+      <label class="f">Kind<select id="pf_kind">${Object.keys(POL_KIND).map(k=>`<option value="${k}" ${(p.kind||'policy')===k?'selected':''}>${POL_KIND[k]}</option>`).join('')}</select></label>
+      <label class="f">Status<select id="pf_status">${Object.keys(POL_STAT).map(k=>`<option value="${k}" ${(p.status||'published')===k?'selected':''}>${POL_STAT[k]}</option>`).join('')}</select></label>
+      ${f('Department','department',p.department)}${f('Owner','owner',p.owner_name)}
+      ${f('Issue date','issue_date',p.issue_date,'date')}${f('Issue no.','issue_no',p.issue_no)}
+      ${f('Revision date','revision_date',p.revision_date,'date')}${f('Revision no.','revision_no',p.revision_no)}
+    </div>
+    <div style="margin-top:22px">
+      <div class="pl-tools"><button class="btn sec sm" data-cmd="bold"><b>B</b></button><button class="btn sec sm" data-cmd="italic"><i>I</i></button><button class="btn sec sm" data-cmd="underline"><u>U</u></button><button class="btn sec sm" data-cmd="insertUnorderedList">List</button><button class="btn sec sm" data-cmd="insertOrderedList">1. List</button><button class="btn sec sm" data-cmd="formatBlock" data-v="h2">Heading</button><button class="btn sec sm" data-cmd="formatBlock" data-v="p">Text</button></div>
+      <div class="pl-canvas" id="polBody" contenteditable="true" dir="auto">${polClean(p.body_html)}</div>
+    </div>
+    <div class="row" style="margin-top:18px;align-items:flex-end"><label class="f" style="flex:1 1 320px;margin:0">What changed<input id="pf_note" placeholder="one line, kept in the history"></label><a class="btn sec" href="#/pol/${p.id}">Cancel</a><button class="btn" data-a="polsave" data-id="${p.id}" ${S.busy?'disabled':''}>Save</button></div>
+    <div class="err" style="margin-top:10px">${esc(S.err||'')}</div>
+  </div></div>`);
+}
+function polNewPage(){
+  const g=polGate(); if(g) return g;
+  return layout(polCss()+`<div class="pl-wrap">${polCrumb([{t:t('pol'),href:'#/pol'},{t:'New document'}])}${polHead('New document','')}
+  <div class="pl-ed"><div class="pl-fields">
+    <label class="f" style="grid-column:1/-1">Title<input id="pn_title" placeholder="e.g. General Company Policy"></label>
+    <label class="f">Kind<select id="pn_kind"><option value="policy">Policy</option><option value="sop">SOP</option></select></label>
+    <label class="f">Section<select id="pn_parent"><option value="">Top level</option>${polFlat().map(x=>`<option value="${x.n.id}">${'—'.repeat(x.d)} ${esc(x.n.title)}</option>`).join('')}</select></label>
+    <label class="f">Code<input id="pn_code" placeholder="optional"></label>
+  </div>
+  <div class="row" style="margin-top:18px"><a class="btn sec" href="#/pol">Cancel</a><button class="btn" data-a="polcreate">Create</button></div>
+  <div class="err" style="margin-top:10px">${esc(S.err||'')}</div></div></div>`);
+}
+
+document.addEventListener('input',function(e){ if(e.target&&e.target.id==='polQ'){ const q=String(e.target.value||'').toLowerCase(); document.querySelectorAll('.pl-list .pl-row').forEach(r=>{ r.style.display=(!q||r.textContent.toLowerCase().indexOf(q)>=0)?'':'none'; }); } });
+document.addEventListener('change',function(e){ const k=e.target&&e.target.dataset&&e.target.dataset.pq; if(k){ S.polQ=S.polQ||{q:'',kind:'',status:'',nocode:false}; S.polQ[k]=(k==='nocode')?!!e.target.checked:e.target.value; render(); } });
+document.addEventListener('click',function(e){ const b=e.target&&e.target.closest?e.target.closest('[data-cmd]'):null; if(b){ e.preventDefault(); const ed=document.getElementById('polBody'); if(ed) ed.focus(); try{ document.execCommand(b.dataset.cmd,false,b.dataset.v||null); }catch(_){} } });
 window.addEventListener('hashchange',route);
 
 /* ---------------- events ---------------- */
@@ -1803,6 +2116,16 @@ document.addEventListener('click',async e=>{
     hit.aliases=(hit.aliases||[]).concat([cur.name]); hit.name=nm;
     S.busy=true; render();
     docFoldersSave(list).then(()=>{ S.filters.folder=nm; S.docForm=null; S.err=''; S.busy=false; toast('Folder renamed'); render(); }).catch(er=>{ S.err=(er&&er.message)||String(er); S.busy=false; render(); }); }
+  else if(a==='polsave'){ const p=polById(el.dataset.id); if(!p) return; const g=k=>{const e2=document.getElementById('pf_'+k); return e2?e2.value.trim():'';};
+    const bodyEl=document.getElementById('polBody'); const body=bodyEl?bodyEl.innerHTML:'';
+    const patch={title:g('title')||p.title,code:g('code')||null,kind:g('kind')||'policy',status:g('status')||'published',department:g('department')||null,owner_name:g('owner')||null,issue_date:g('issue_date')||null,issue_no:g('issue_no')||null,revision_date:g('revision_date')||null,revision_no:g('revision_no')||null,body_html:body,body_text:polText(body)};
+    S.busy=true; render();
+    DB.polSave(p,patch,g('note')).then(()=>{ S.busy=false; S.err=''; return polLoad(true); }).then(()=>{ toast('Saved, new version kept'); location.hash='#/pol/'+p.id; render(); }).catch(er=>{ S.busy=false; S.err=er.message||String(er); render(); }); }
+  else if(a==='polcreate'){ const g=k=>{const e2=document.getElementById('pn_'+k); return e2?e2.value.trim():'';}; const ttl=g('title'); if(!ttl){ S.err='Enter a title'; render(); return; }
+    const row={title:ttl,kind:g('kind')||'policy',parent_id:g('parent')||null,code:g('code')||null,status:'draft',department:'',body_html:'',body_text:'',sort:999,current_version:'1.0',updated_at:new Date().toISOString()};
+    S.busy=true; render();
+    DB.polCreate(row).then(r=>{ S.busy=false; S.polNew=false; return polLoad(true).then(()=>{ toast('Created'); location.hash='#/pol/'+(r&&r.id?r.id:''); render(); }); }).catch(er=>{ S.busy=false; S.err=er.message||String(er); render(); }); }
+  else if(a==='polfile'){ const pth=el.dataset.v; if(pth){ try{ await DB.fileOpen({file_path:pth}); }catch(er){ S.err=er.message; render(); } } }
   else if(a==='fileopen'){ const v=S.docs.vers.find(x=>x.id===+el.dataset.vid); if(v){ try{ await DB.fileOpen(v); }catch(er){ S.err=er.message; render(); } } }
   else if(a==='docstat'){ const d=S.docs.docs.find(x=>x.id===+el.dataset.id), nv=el.dataset.v; if(!d) return;
     if(nv==='approved'&&!S.docs.vers.some(v=>v.document_id===d.id)){ S.err='Upload a version before approving'; render(); return; }
