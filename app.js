@@ -181,12 +181,21 @@ if (CFG.mode === 'demo') {
   DB.createUser=async(u)=>api('/rest/v1/rpc/admin_create_user',{method:'POST',body:JSON.stringify({p_email:u.email,p_name:u.full_name,p_password:u.password,p_role:u.role,p_site:u.site_id,p_dept:u.department_id})});
   DB.docsLoad=async()=>{ const [docs,vers]=await Promise.all([api('/rest/v1/documents?select=*&order=code.asc&limit=5000'),api('/rest/v1/document_versions?select=*&order=id.desc&limit=10000')]); return {docs,vers}; };
   const encPath=p=>String(p==null?'':p).split('/').map(encodeURIComponent).join('/');
-  const upl=async(siteId,code,file)=>{ const dir=String(siteId)+'/'+String(code||Date.now()); let nm=String((file&&file.name)||'file'); let path=dir+'/'+nm;
+  /* Storage refuses a non-ASCII object key and the register holds Arabic file names, so the object is
+     named from the code plus a short hash, and the original name stays in file_name for display. */
+  const asciiExt=f=>{ const nm=String((f&&f.name)||''); const d=nm.lastIndexOf('.'); const e=d>=0?nm.slice(d+1).toLowerCase():''; if(/^[a-z0-9]{1,5}$/.test(e)) return e;
+    const mt=String((f&&f.type)||''); return {'application/pdf':'pdf','application/msword':'doc','application/vnd.openxmlformats-officedocument.wordprocessingml.document':'docx','application/vnd.ms-excel':'xls','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet':'xlsx','image/jpeg':'jpg','image/png':'png','image/gif':'gif','image/tiff':'tif','text/plain':'txt','text/csv':'csv'}[mt]||'bin'; };
+  const asciiBase=v=>String(v||'doc').replace(/[^A-Za-z0-9._-]+/g,'-').replace(/-+/g,'-').replace(/^[-.]+|[-.]+$/g,'')||'doc';
+  const asciiKey=(code,file)=>{ const nm=String((file&&file.name)||'file'); let h=0x811c9dc5; const seed=nm+'|'+((file&&file.size)||0)+'|'+Date.now()+'|'+Math.random();
+    for(let i=0;i<seed.length;i++){ h^=seed.charCodeAt(i); h=(h+((h<<1)+(h<<4)+(h<<7)+(h<<8)+(h<<24)))>>>0; }
+    return asciiBase(code)+'-'+('00000000'+h.toString(16)).slice(-8)+'.'+asciiExt(file); };
+  const upl=async(siteId,code,file)=>{ const dir=String(siteId)+'/'+asciiBase(code||Date.now()); let nm=asciiKey(code,file); let path=dir+'/'+nm;
     if(((S.docs&&S.docs.vers)||[]).some(v=>String(v.file_path)===path)){ nm=Date.now()+'-'+nm; path=dir+'/'+nm; }
     await api('/storage/v1/object/site-docs/'+encPath(path),{method:'POST',body:file,headers:{'Content-Type':(file&&file.type)||'application/octet-stream'}}); return path; };
   const rmf=async p=>{ try{ await api('/storage/v1/object/site-docs/'+encPath(p),{method:'DELETE'}); }catch(_){} };
   DB.verAdd=async(doc,vm,file)=>{ const path=await upl(doc.site_id,doc.code,file); try{ return (await api('/rest/v1/document_versions',{method:'POST',headers:{Prefer:'return=representation'},body:JSON.stringify(Object.assign({},vm,{document_id:doc.id,site_id:doc.site_id,file_path:path,file_name:file.name,file_size:file.size,mime_type:file.type||null}))}))[0]; }catch(e){ await rmf(path); throw e; } };
-  DB.docCreate=async(m,vm,file)=>{ let d; try{ d=(await api('/rest/v1/documents',{method:'POST',headers:{Prefer:'return=representation'},body:JSON.stringify(Object.assign({status:'draft'},m))}))[0]; }catch(e){ throw new Error(/duplicate|unique/i.test(e.message)?'This code already exists for this site':e.message); } if(file&&vm){ try{ await DB.verAdd(d,vm,file); }catch(e){ try{ await api('/rest/v1/documents?id=eq.'+d.id,{method:'DELETE'}); }catch(_){} throw e; } } return d; };
+  DB.docCreate=async(m,vm,file)=>{ let d; try{ d=(await api('/rest/v1/documents',{method:'POST',headers:{Prefer:'return=representation'},body:JSON.stringify(Object.assign({status:'draft'},m))}))[0]; }catch(e){ throw new Error(/duplicate|unique/i.test(e.message)?'This code already exists for this site':e.message); } /* a letter logged without its scan is recoverable, a letter silently deleted is not: keep the row and report the file failure */
+    if(file&&vm){ try{ await DB.verAdd(d,vm,file); }catch(e){ d.file_error=(e&&e.message)||String(e); } } return d; };
   DB.fileOpen=async(v)=>{ const w=window.open('','_blank'); try{ const r=await api('/storage/v1/object/sign/site-docs/'+encPath(v.file_path),{method:'POST',body:JSON.stringify({expiresIn:120})}); const u=URL_+'/storage/v1'+r.signedURL; if(w) w.location.href=u; else location.href=u; }catch(e){ if(w) w.close(); throw e; } };
   DB.docDelete=async(d,vers)=>{ await api('/rest/v1/documents?id=eq.'+d.id,{method:'DELETE'}); for(const v of vers) await rmf(v.file_path); };
   DB.setPassword=async(id,pw)=>api('/rest/v1/rpc/admin_set_password',{method:'POST',body:JSON.stringify({p_user:id,p_password:pw})});
@@ -1264,7 +1273,8 @@ function docDetail(id){
   const editF=S.docForm==='edit'&&ed?`<div class="card"><h2>Edit details</h2><div class="row" style="align-items:flex-end;flex-wrap:wrap"><label class="f">Code<input id="eCode" dir="ltr" value="${esc(d.code)}"></label><label class="f" style="min-width:240px">Title<input id="eTitle" value="${esc(d.title)}"></label><label class="f">Type<select id="eType">${Object.entries(DOC_TYPES).map(([k,v])=>`<option value="${k}" ${d.doc_type===k?'selected':''}>${v}</option>`).join('')}</select></label><label class="f">Owner<input id="eOwner" value="${esc(d.owner_name||'')}"></label>${d.doc_type==='letter'?'':'<label class="f">Next review date<input id="eReview" type="date" value="'+(d.review_date||'')+'"></label><label class="f">Expiry date<input id="eExp" type="date" value="'+(d.expiry_date||'')+'"></label>'}<label class="f">Certificate no.<input id="eCert" dir="ltr" value="${esc(d.cert_no||'')}"></label><label class="f" style="min-width:240px">Note<input id="eNote" value="${esc(d.note||'')}"></label></div><div class="row" style="margin-top:12px"><button class="btn" data-a="docupd" data-id="${d.id}">Save</button><button class="btn sec" data-a="docform" data-v="">Cancel</button></div></div>`:'';
   const verF=ed?`<div class="card"><h2>Upload a new version</h2><div class="row" style="align-items:flex-end;flex-wrap:wrap"><label class="f" style="min-width:90px;max-width:110px">Version<input id="vNo" dir="ltr" placeholder="e.g. 2.0"></label><label class="f">Effective date<input id="vEff" type="date" value="${today()}"></label><label class="f" style="min-width:220px">What changed<input id="vNote" autocomplete="off"></label><label class="f">File (max 20 MB)<input id="vFile" type="file"></label><button class="btn" data-a="verupl" data-id="${d.id}" ${S.busy?'disabled':''}>Upload</button></div><p class="s" style="color:var(--mut)">The new version becomes current. Old versions stay in the history below.${d.status==='approved'?' This document is Approved, so it returns to Under review until it is approved again.':''}</p></div>`:'';
   const hist=vs.length?`<div class="scroll"><table class="t"><thead><tr><th>Version</th>${showEff?'<th>Effective</th>':''}<th>What changed</th><th>File</th><th>Uploaded</th><th></th></tr></thead><tbody>${vs.map((v,i)=>`<tr><td><b>${esc(v.version)}</b> ${i===0?'<span class="badge b-ok">Current</span>':''}</td>${showEff?'<td>'+fmt(v.effective_date)+'</td>':''}<td>${esc(v.change_note||'')}</td><td class="s">${esc(v.file_name||'')}<div style="color:var(--mut)">${fmtSize(v.file_size)}</div></td><td class="s">${esc(v.uploaded_by||'')}<div style="color:var(--mut)">${fmtDT(v.uploaded_at)}</div></td><td><button class="btn sm" data-a="fileopen" data-vid="${v.id}">Open</button></td></tr>`).join('')}</tbody></table></div>`:`<div class="empty">No versions.</div>`;
-  return layout(`<div class="spread"><div><a class="btn sec" href="#/docs">${t('back')}</a></div><div class="row">${ed?`<button class="btn sec" data-a="docform" data-v="edit">Edit details</button>`:''}${role()==='owner'?`<button class="btn sec" data-a="docdel" data-id="${d.id}">Delete document</button>`:''}</div></div>
+  const notice=S.notice?`<div class="card" style="border-color:#e6c46a;background:#fffbf0"><b style="color:#7a5200">Saved, but the file did not attach</b><div style="margin-top:4px" dir="auto">${esc(S.notice)}</div></div>`:'';
+  return layout(notice+`<div class="spread"><div><a class="btn sec" href="#/docs">${t('back')}</a></div><div class="row">${ed?`<button class="btn sec" data-a="docform" data-v="edit">Edit details</button>`:''}${role()==='owner'?`<button class="btn sec" data-a="docdel" data-id="${d.id}">Delete document</button>`:''}</div></div>
   <div class="card"><div class="spread"><h1 style="margin:0"><span dir="ltr">${esc(d.code)}</span> · ${esc(d.title)}</h1>${docBadge(d.status)}</div>
   <div class="row" style="gap:24px;flex-wrap:wrap;margin-top:14px">${info('Type',DOC_TYPES[d.doc_type])}${info('Owner',esc(d.owner_name||''))}${info('Current version',cv?esc(cv.version):'')}${isL?'':info('Effective date',cv?fmt(cv.effective_date):'')}${isL?'':info('Approved by',d.approved_by?esc(d.approved_by)+' on '+fmt(d.approved_date):'')}${isL?'':info('Next review',d.review_date?fmt(d.review_date)+' '+f.h:'')}${d.doc_type==='certificate'?info('Expiry',d.expiry_date?fmt(d.expiry_date):'')+info('Certificate no.',esc(d.cert_no||'')):''}${d.note?info('Note',esc(d.note)):''}</div>
   ${stb.length?`<div class="row" style="margin-top:14px">${stb.map(b=>`<button class="${b[2]}" data-a="docstat" data-id="${d.id}" data-v="${b[0]}">${b[1]}</button>`).join('')}</div>`:''}</div>
@@ -1722,7 +1732,8 @@ async function loadSharedSettings(){
 }
 async function route(){
   const h=location.hash||'#/dash'; if(S.route.split('/')[1]!=='audit'&&h.split('/')[1]!=='audit'){} 
-  if(!h.startsWith('#/audit/')) S.draft=null; S.err=''; S.confirmDel=false; S.route=h; render();
+  if(!h.startsWith('#/audit/')) S.draft=null;
+    if(!/^#\/doc/.test(h)) S.notice=''; S.err=''; S.confirmDel=false; S.route=h; render();
 }
 window.addEventListener('hashchange',route);
 
@@ -1821,7 +1832,10 @@ document.addEventListener('click',async e=>{
       const vm=file?{version:'1.0',effective_date:null,change_note:'Created with the document',uploaded_by:by}:null;
       const d=await DB.docCreate(m,vm,file);
       try{ await docFolderSaveMap(d.id,def.name); }catch(e){}
-      S.docs=await DB.docsLoad(); S.docForm=null; S.err=''; S.busy=false; toast('Created '+code); location.hash='#/docs/'+d.id; render(); return;
+      S.docs=await DB.docsLoad(); S.docForm=null; S.busy=false;
+      if(d.file_error){ S.notice='The letter is saved as '+code+', but the file did not attach. Open it and upload the file as a new version.'; toast('Saved, file did not attach'); }
+      else { S.notice=''; toast('Created '+code); }
+      location.hash='#/docs/'+d.id; render(); return;
     }catch(er){ S.err=/duplicate|unique/i.test((er&&er.message)||'')?'That code was taken a moment ago - press Create again':(er&&er.message)||String(er); }
     S.busy=false; render(); }
   else if(a==='verupl'){ const d=S.docs.docs.find(x=>x.id===+el.dataset.id); const g=i=>document.getElementById(i).value.trim(); const f=document.getElementById('vFile').files[0]; if(!d) return;
@@ -1829,7 +1843,7 @@ document.addEventListener('click',async e=>{
     if(S.docs.vers.some(v=>v.document_id===d.id&&v.version.toLowerCase()===g('vNo').toLowerCase())){ S.err='This version number already exists'; render(); return; }
     const vm={version:g('vNo'),effective_date:g('vEff')||null,change_note:g('vNote')||null,uploaded_by:(S.profile&&S.profile.full_name)||''};
     S.busy=true; render();
-    try{ await DB.verAdd(d,vm,f); if(d.status==='approved'){ const p={status:'review',approved_by:null,approved_date:null}; await DB.update('documents',d.id,p); Object.assign(d,p); } S.docs=await DB.docsLoad(); S.err=''; toast('Version uploaded'); }catch(er){ S.err=er.message; } S.busy=false; render(); }
+    try{ await DB.verAdd(d,vm,f); if(d.status==='approved'){ const p={status:'review',approved_by:null,approved_date:null}; await DB.update('documents',d.id,p); Object.assign(d,p); } S.docs=await DB.docsLoad(); S.err=''; toast('Version uploaded'); }catch(er){ S.err='The version was not added and the document is unchanged. The file did not attach: '+((er&&er.message)||String(er)); } S.busy=false; render(); }
   else if(a==='docdel'){ const d=S.docs.docs.find(x=>x.id===+el.dataset.id); if(d&&confirm('Delete "'+d.code+'" and all its versions? This cannot be undone.')){ try{ await DB.docDelete(d,S.docs.vers.filter(v=>v.document_id===d.id)); S.docs=await DB.docsLoad(); S.err=''; location.hash='#/docs'; render(); }catch(er){ S.err=er.message; render(); } } }
   else if(a==='cstat'){ S.filters.cstatus=el.dataset.v; render(); }
   else if(a==='genpw'){ const cs='abcdefghjkmnpqrstuvwxyzABCDEFGHJKMNPQRSTUVWXYZ23456789'; const b=new Uint32Array(12); crypto.getRandomValues(b); document.getElementById('nuPw').value=[...b].map(x=>cs[x%cs.length]).join(''); }
