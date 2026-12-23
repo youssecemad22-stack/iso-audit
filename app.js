@@ -2074,6 +2074,16 @@ function polSigPadUseSaved(){ const c=document.getElementById('sigPad'); if(!c||
 /* ===== end approvals / signatures ===== */
 function polHasAr(p){ return !!(p&&p.body_html_ar&&String(p.body_html_ar).replace(/<[^>]+>/g,'').replace(/\s+/g,'').length>0); }
 function polLangOf(id){ try{ return localStorage.getItem('pol_lang_'+id)==='ar'?'ar':'en'; }catch(e){ return 'en'; } }
+function polReaderLang(p){ return (polHasAr(p)&&polLangOf(p.id)==='ar')?'ar':'en'; }
+function polLocalized(p){
+  if(!p||polReaderLang(p)!=='ar') return p;
+  const c=Object.assign({},p);
+  c.title=(p.title_ar&&String(p.title_ar).trim())?p.title_ar:p.title;
+  c.body_html=p.body_html_ar||'';
+  c.body_text=p.body_text_ar||'';
+  c.__ar=true;
+  return c;
+}
 function polSetLang(id,lang){ try{ localStorage.setItem('pol_lang_'+id,lang==='ar'?'ar':'en'); }catch(e){} render(); }
 function polDoc(id){
   const g=polGate(); if(g) return g;
@@ -2251,7 +2261,8 @@ document.addEventListener('click',async e=>{
     S.busy=true; render();
     DB.polCreate(row).then(r=>{ S.busy=false; S.polNew=false; return polLoad(true).then(()=>{ toast('Created'); location.hash='#/pol/'+(r&&r.id?r.id:''); render(); }); }).catch(er=>{ S.busy=false; S.err=er.message||String(er); render(); }); }
   else if(a==='polexp'){ S.polExp=!S.polExp; render(); }
-  else if(a==='polx'){ const p=polById(el.dataset.id); S.polExp=false; render(); if(!p) return;
+  else if(a==='polx'){ const p0=polById(el.dataset.id); S.polExp=false; render(); if(!p0) return;
+    const p=polLocalized(p0);
     toast(el.dataset.v==='docx'?'Building the Word file…':'Building the PDF…');
     try{ if(el.dataset.v==='docx') polExportDocx(p); else polExportPdf(p); }
     catch(er){ S.err='Export failed: '+((er&&er.message)||String(er)); render(); } }
@@ -2395,10 +2406,11 @@ function polXRun(r){
   if(r.br) return '<w:r><w:br/></w:r>';
   return '<w:r><w:rPr>'+(r.b?'<w:b/>':'')+(r.i?'<w:i/>':'')+'</w:rPr><w:t xml:space="preserve">'+polXEsc(r.t)+'</w:t></w:r>';
 }
+let POL_AR=false;
 function polXPara(runs,style){
   const txt=runs.map(function(r){return r.t||'';}).join('');
   if(!txt.trim()&&!runs.some(function(r){return r.br;})) return '';
-  return '<w:p><w:pPr>'+(style?'<w:pStyle w:val="'+style+'"/>':'')+'</w:pPr>'+runs.map(polXRun).join('')+'</w:p>';
+  return '<w:p><w:pPr>'+(POL_AR?'<w:bidi/>':'')+''+(style?'<w:pStyle w:val="'+style+'"/>':'')+'</w:pPr>'+runs.map(polXRun).join('')+'</w:p>';
 }
 function polXTable(tbl){
   const rows=Array.prototype.slice.call(tbl.rows);
@@ -2528,6 +2540,7 @@ function polExportDocx(p){
   try{ polExportDocxRun(p); }catch(er){ toast('Word export failed: '+((er&&er.message)||String(er))); throw er; }
 }
 function polExportDocxRun(p){
+  POL_AR=!!(p&&p.__ar);
   const files=polFiles(p.id);
   const blob=polXZip([
     {name:'[Content_Types].xml',data:'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/></Types>'},
@@ -2656,7 +2669,7 @@ function polPrintDoc(p){
     }
     if(cut>0) bodyHtml=kids.slice(cut).map(function(n){return n.outerHTML;}).join('');
   }
-  const body='<div class="body">'+bodyHtml+'</div>';
+  const body='<div class="body'+(p&&p.__ar?' ar':'')+'">'+bodyHtml+'</div>';
   return cover + control + body;
 }
 function polPrintCss(p){
@@ -2711,6 +2724,10 @@ function polPrintCss(p){
    +'.body table{width:100%;border-collapse:collapse;font-size:9pt;margin:3mm 0;page-break-inside:auto}'
    +'.body th,.body td{border:1px solid #c8d4e2;padding:2mm 2.6mm;vertical-align:top;text-align:left}'
    +'.body th{background:#eaf1f8;color:#082391}'
+   +'.body.ar{direction:rtl;text-align:right}'
+   +'.body.ar h1,.body.ar h2,.body.ar h3,.body.ar h4,.body.ar h5,.body.ar h6{text-align:right}'
+   +'.body.ar ul,.body.ar ol{padding-right:6mm;padding-left:0}'
+   +'.body.ar td,.body.ar th{text-align:right}'
    +'.body tr{page-break-inside:avoid}'
    +'.body img{max-width:100%;height:auto}'
    +'.body figure{margin:3mm 0}'
