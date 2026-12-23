@@ -1795,6 +1795,10 @@ function polGate(){
   return null;
 }
 function polCss(){ return `<style>
+.pl-exp{position:relative;display:inline-block}
+.pl-menu{position:absolute;z-index:20;top:calc(100% + 6px);left:0;background:#fff;border:1px solid #dde5e8;border-radius:10px;box-shadow:0 10px 24px rgba(15,61,76,.12);padding:6px;min-width:184px}
+.pl-menu button{display:block;width:100%;text-align:left;background:none;border:0;padding:9px 12px;border-radius:7px;font:inherit;font-size:13.5px;color:#16242b;cursor:pointer}
+.pl-menu button:hover{background:#f1f6f6}
 .pl-wrap{max-width:1180px;margin:0 auto}
 .pl-head{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;margin:2px 0 18px}
 .pl-head h1{margin:0;font-size:26px;letter-spacing:-.01em;font-weight:600}
@@ -1978,7 +1982,7 @@ function polDoc(id){
       <div class="row" style="gap:10px;align-items:center">${p.code?`<span class="cd" style="font-family:ui-monospace,Menlo,monospace;font-size:12.5px;color:var(--pri)">${esc(p.code)}</span>`:(polIsSection(p)?'':'<span class="pl-chip" style="background:#f4f6f7;color:#6b7c85">no code</span>')}${polIsSection(p)?'<span class="pl-chip" style="background:#f1f4f5;color:#5f737c">Section</span>':polKindChip(p.kind||'policy')}${polStatChip(p.status)}</div>
       <h1 class="pl-title"><bdi>${esc(p.title)}</bdi></h1>
       <div class="pl-meta">${meta('Section',esc(p.department||''))}${meta('Owner',esc(p.owner_name||''))}${meta('Issue date',p.issue_date?fmt(p.issue_date):'')}${meta('Issue no.',esc(p.issue_no||''))}${meta('Revision date',p.revision_date?fmt(p.revision_date):'')}${meta('Revision no.',esc(p.revision_no||''))}${meta('Version',esc(p.current_version||'1.0'))}${meta('Original',p.source_url?`<a href="${esc(p.source_url)}" target="_blank" rel="noopener" style="color:#0d7a68">open</a>`:'')}</div>
-      <div class="row" style="margin-top:18px">${canAudit()?`<a class="btn" href="#/pol/${p.id}/edit">Edit</a>`:''}${parent?`<a class="btn sec" href="#/pol/s/${parent.id}">Back to ${esc(parent.title.length>28?parent.title.slice(0,26)+'…':parent.title)}</a>`:'<a class="btn sec" href="#/pol">Back to Policies</a>'}</div>
+      <div class="row" style="margin-top:18px">${canAudit()?`<a class="btn" href="#/pol/${p.id}/edit">Edit</a>`:''}<span class="pl-exp"><button class="btn sec" data-a="polexp" data-id="${p.id}">Export</button>${S.polExp?`<div class="pl-menu"><button data-a="polx" data-id="${p.id}" data-v="docx">Word (.docx)</button><button data-a="polx" data-id="${p.id}" data-v="pdf">PDF</button></div>`:''}</span>${parent?`<a class="btn sec" href="#/pol/s/${parent.id}">Back to ${esc(parent.title.length>28?parent.title.slice(0,26)+'…':parent.title)}</a>`:'<a class="btn sec" href="#/pol">Back to Policies</a>'}</div>
     </div>
     ${body}
   </div>
@@ -2125,6 +2129,8 @@ document.addEventListener('click',async e=>{
     const row={title:ttl,kind:g('kind')||'policy',parent_id:g('parent')||null,code:g('code')||null,status:'draft',department:'',body_html:'',body_text:'',sort:999,current_version:'1.0',updated_at:new Date().toISOString()};
     S.busy=true; render();
     DB.polCreate(row).then(r=>{ S.busy=false; S.polNew=false; return polLoad(true).then(()=>{ toast('Created'); location.hash='#/pol/'+(r&&r.id?r.id:''); render(); }); }).catch(er=>{ S.busy=false; S.err=er.message||String(er); render(); }); }
+  else if(a==='polexp'){ S.polExp=!S.polExp; render(); }
+  else if(a==='polx'){ const p=polById(el.dataset.id); S.polExp=false; render(); if(!p) return; if(el.dataset.v==='docx') polExportDocx(p); else polExportPdf(p); }
   else if(a==='polfile'){ const pth=el.dataset.v; if(pth){ try{ await DB.fileOpen({file_path:pth}); }catch(er){ S.err=er.message; render(); } } }
   else if(a==='fileopen'){ const v=S.docs.vers.find(x=>x.id===+el.dataset.vid); if(v){ try{ await DB.fileOpen(v); }catch(er){ S.err=er.message; render(); } } }
   else if(a==='docstat'){ const d=S.docs.docs.find(x=>x.id===+el.dataset.id), nv=el.dataset.v; if(!d) return;
@@ -2231,3 +2237,194 @@ async function boot(){
 }
 boot().catch(e=>{ $app.innerHTML='<div class="login"><div class="card"><p class="err">'+esc(e.message)+'</p></div></div>'; });
 })();
+/* ===== policy export ===== */
+function polXEsc(t){ return String(t==null?'':t).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+function polXRuns(node){
+  const out=[];
+  Array.prototype.forEach.call(node.childNodes,function(n){
+    if(n.nodeType===3){ if(n.nodeValue) out.push({t:n.nodeValue,b:false,i:false}); return; }
+    if(n.nodeType!==1) return;
+    const tag=n.tagName.toLowerCase();
+    if(tag==='br'){ out.push({br:true}); return; }
+    if(tag==='img'||tag==='figure') return;
+    const b=/^(strong|b)$/.test(tag), i=/^(em|i)$/.test(tag);
+    if(b||i){ polXRuns(n).forEach(function(x){ out.push({t:x.t,br:x.br,b:(x.b||b),i:(x.i||i)}); }); return; }
+    polXRuns(n).forEach(function(x){ out.push(x); });
+  });
+  return out;
+}
+function polXRun(r){
+  if(r.br) return '<w:r><w:br/></w:r>';
+  return '<w:r><w:rPr>'+(r.b?'<w:b/>':'')+(r.i?'<w:i/>':'')+'</w:rPr><w:t xml:space="preserve">'+polXEsc(r.t)+'</w:t></w:r>';
+}
+function polXPara(runs,style){
+  const txt=runs.map(function(r){return r.t||'';}).join('');
+  if(!txt.trim()&&!runs.some(function(r){return r.br;})) return '';
+  return '<w:p><w:pPr>'+(style?'<w:pStyle w:val="'+style+'"/>':'')+'</w:pPr>'+runs.map(polXRun).join('')+'</w:p>';
+}
+function polXTable(tbl){
+  const rows=Array.prototype.slice.call(tbl.rows);
+  if(!rows.length) return '';
+  const bd='<w:tblBorders><w:top w:val="single" w:sz="4" w:color="C7D2D7"/><w:left w:val="single" w:sz="4" w:color="C7D2D7"/><w:bottom w:val="single" w:sz="4" w:color="C7D2D7"/><w:right w:val="single" w:sz="4" w:color="C7D2D7"/><w:insideH w:val="single" w:sz="4" w:color="C7D2D7"/><w:insideV w:val="single" w:sz="4" w:color="C7D2D7"/></w:tblBorders>';
+  const trs=rows.map(function(tr,ri){
+    const cells=Array.prototype.map.call(tr.cells,function(td){
+      const ps=[];
+      Array.prototype.forEach.call(td.childNodes,function(n){
+        if(n.nodeType===1&&/^(p|div)$/i.test(n.tagName)) ps.push(polXPara(polXRuns(n),''));
+        else if(n.nodeType===3||n.nodeType===1) ps.push(polXPara(polXRuns(n.nodeType===3?{childNodes:[n],nodeType:1}:n),''));
+      });
+      const body=ps.filter(Boolean).join('')||'<w:p/>';
+      return '<w:tc><w:tcPr><w:tcW w:w="0" w:type="auto"/></w:tcPr>'+(ri===0?body.replace(/<w:p>/g,'<w:p><w:pPr><w:rPr><w:b/></w:rPr></w:pPr>'):body)+'</w:tc>';
+    }).join('');
+    return '<w:tr>'+(ri===0?'<w:trPr><w:tblHeader/></w:trPr>':'')+cells+'</w:tr>';
+  }).join('');
+  return '<w:tbl><w:tblPr><w:tblW w:w="5000" w:type="pct"/>'+bd+'</w:tblPr>'+trs+'</w:tbl><w:p/>';
+}
+function polXBody(html){
+  const d=document.createElement('div'); d.innerHTML=html||'';
+  const out=[];
+  (function walk(node){
+    Array.prototype.forEach.call(node.childNodes,function(n){
+      if(n.nodeType!==1) return;
+      const tag=n.tagName.toLowerCase();
+      if(/^h[1-6]$/.test(tag)){
+        const lvl=tag==='h1'?1:(tag==='h2'||tag==='h3')?2:3;
+        const p=polXPara(polXRuns(n),'Heading'+lvl); if(p) out.push(p); return;
+      }
+      if(tag==='p'){ const p=polXPara(polXRuns(n)); if(p) out.push(p); return; }
+      if(tag==='ul'||tag==='ol'){
+        let i=0;
+        Array.prototype.forEach.call(n.children,function(li){
+          if(li.tagName!=='LI') return; i++;
+          const pre=tag==='ol'?(i+'. '):'• ';
+          const p=polXPara([{t:pre}].concat(polXRuns(li)),'ListParagraph'); if(p) out.push(p);
+        });
+        return;
+      }
+      if(tag==='table'){ out.push(polXTable(n)); return; }
+      if(tag==='figure'||tag==='img') return;
+      walk(n);
+    });
+  })(d);
+  return out.join('');
+}
+function polXCrcTable(){ const t=new Uint32Array(256); for(let n=0;n<256;n++){ let c=n; for(let k=0;k<8;k++) c=(c&1)?(0xEDB88320^(c>>>1)):(c>>>1); t[n]=c>>>0; } return t; }
+function polXZip(files){
+  const enc=new TextEncoder(); const table=polXCrcTable();
+  const crc32=function(buf){ let c=0xFFFFFFFF; for(let i=0;i<buf.length;i++) c=table[(c^buf[i])&0xFF]^(c>>>8); return (c^0xFFFFFFFF)>>>0; };
+  const parts=[]; const central=[]; let offset=0;
+  files.forEach(function(f){
+    const data=(f.data instanceof Uint8Array)?f.data:enc.encode(f.data);
+    const name=enc.encode(f.name); const crc=crc32(data);
+    const lh=new Uint8Array(30+name.length); const dv=new DataView(lh.buffer);
+    dv.setUint32(0,0x04034b50,true); dv.setUint16(4,20,true); dv.setUint16(6,0,true); dv.setUint16(8,0,true);
+    dv.setUint16(10,0,true); dv.setUint16(12,0,true); dv.setUint32(14,crc,true);
+    dv.setUint32(18,data.length,true); dv.setUint32(22,data.length,true);
+    dv.setUint16(26,name.length,true); dv.setUint16(28,0,true); lh.set(name,30);
+    parts.push(lh,data);
+    const ch=new Uint8Array(46+name.length); const cv=new DataView(ch.buffer);
+    cv.setUint32(0,0x02014b50,true); cv.setUint16(4,20,true); cv.setUint16(6,20,true);
+    cv.setUint16(8,0,true); cv.setUint16(10,0,true); cv.setUint16(12,0,true); cv.setUint16(14,0,true);
+    cv.setUint32(16,crc,true); cv.setUint32(20,data.length,true); cv.setUint32(24,data.length,true);
+    cv.setUint16(28,name.length,true); cv.setUint16(30,0,true); cv.setUint16(32,0,true);
+    cv.setUint16(34,0,true); cv.setUint16(36,0,true); cv.setUint32(38,0,true); cv.setUint32(42,offset,true);
+    ch.set(name,46); central.push(ch); offset+=lh.length+data.length;
+  });
+  const cdSize=central.reduce(function(n,c){return n+c.length;},0);
+  const end=new Uint8Array(22); const ev=new DataView(end.buffer);
+  ev.setUint32(0,0x06054b50,true); ev.setUint16(8,files.length,true); ev.setUint16(10,files.length,true);
+  ev.setUint32(12,cdSize,true); ev.setUint32(16,offset,true);
+  return new Blob(parts.concat(central,[end]),{type:'application/vnd.openxmlformats-officedocument.wordprocessingml.document'});
+}
+function polXStyles(){
+  return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">'
+   +'<w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Calibri" w:hAnsi="Calibri" w:cs="Calibri"/><w:sz w:val="21"/><w:szCs w:val="21"/></w:rPr></w:rPrDefault>'
+   +'<w:pPrDefault><w:pPr><w:spacing w:after="120" w:line="276" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults>'
+   +'<w:style w:type="paragraph" w:styleId="Normal" w:default="1"><w:name w:val="Normal"/></w:style>'
+   +'<w:style w:type="paragraph" w:styleId="Heading1"><w:name w:val="heading 1"/><w:basedOn w:val="Normal"/><w:pPr><w:keepNext/><w:spacing w:before="280" w:after="120"/><w:outlineLvl w:val="0"/></w:pPr><w:rPr><w:b/><w:color w:val="0F3D4C"/><w:sz w:val="30"/></w:rPr></w:style>'
+   +'<w:style w:type="paragraph" w:styleId="Heading2"><w:name w:val="heading 2"/><w:basedOn w:val="Normal"/><w:pPr><w:keepNext/><w:spacing w:before="240" w:after="80"/><w:outlineLvl w:val="1"/></w:pPr><w:rPr><w:b/><w:color w:val="12655F"/><w:sz w:val="24"/></w:rPr></w:style>'
+   +'<w:style w:type="paragraph" w:styleId="Heading3"><w:name w:val="heading 3"/><w:basedOn w:val="Normal"/><w:pPr><w:keepNext/><w:spacing w:before="200" w:after="60"/><w:outlineLvl w:val="2"/></w:pPr><w:rPr><w:b/><w:color w:val="243B45"/><w:sz w:val="22"/></w:rPr></w:style>'
+   +'<w:style w:type="paragraph" w:styleId="ListParagraph"><w:name w:val="List Paragraph"/><w:basedOn w:val="Normal"/><w:pPr><w:ind w:left="420" w:hanging="240"/><w:spacing w:after="60"/></w:pPr></w:style>'
+   +'<w:style w:type="paragraph" w:styleId="TitleDoc"><w:name w:val="Document Title"/><w:basedOn w:val="Normal"/><w:pPr><w:spacing w:after="60"/></w:pPr><w:rPr><w:b/><w:sz w:val="40"/><w:color w:val="0F3D4C"/></w:rPr></w:style>'
+   +'<w:style w:type="paragraph" w:styleId="MetaLine"><w:name w:val="Meta Line"/><w:basedOn w:val="Normal"/><w:pPr><w:spacing w:after="20"/></w:pPr><w:rPr><w:sz w:val="18"/><w:color w:val="5C727D"/></w:rPr></w:style>'
+   +'</w:styles>';
+}
+function polXDocXml(p,files){
+  const meta=[];
+  if(p.code) meta.push('Document code: '+p.code);
+  if(p.current_version) meta.push('Version: '+p.current_version);
+  if(p.issue_no) meta.push('Issue no: '+p.issue_no);
+  if(p.issue_date) meta.push('Issue date: '+p.issue_date);
+  if(p.revision_no) meta.push('Revision no: '+p.revision_no);
+  if(p.revision_date) meta.push('Revision date: '+p.revision_date);
+  let head=polXPara([{t:p.title||''}],'TitleDoc');
+  if(meta.length) head+=polXPara([{t:meta.join('   ·   ')}],'MetaLine');
+  head+='<w:p><w:pPr><w:pBdr><w:bottom w:val="single" w:sz="6" w:color="0F3D4C"/></w:pBdr><w:spacing w:after="200"/></w:pPr></w:p>';
+  let forms='';
+  if(files&&files.length){
+    forms=polXPara([{t:'Forms and attachments'}],'Heading2');
+    files.forEach(function(f){
+      forms+=polXPara([{t:(f.title||'File')+(f.missing?' (missing on the old site)':'')+'  '+(f.url||f.file_path||'')}],'ListParagraph');
+    });
+  }
+  const body=polXBody(polBodyDisplay(p.body_html||''));
+  const sect='<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1134" w:right="1134" w:bottom="1134" w:left="1134" w:header="708" w:footer="708" w:gutter="0"/></w:sectPr>';
+  return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>'+head+body+forms+sect+'</w:body></w:document>';
+}
+function polSaveBlob(blob,name){
+  const a=document.createElement('a'); const u=URL.createObjectURL(blob);
+  a.href=u; a.download=name; document.body.appendChild(a); a.click();
+  setTimeout(function(){ URL.revokeObjectURL(u); a.remove(); },1500);
+}
+function polSafeName(s){ return String(s||'document').replace(/[\\/:*?"<>|]+/g,'-').replace(/\s+/g,' ').trim().slice(0,90); }
+function polExportDocx(p){
+  const files=polFiles(p.id);
+  const blob=polXZip([
+    {name:'[Content_Types].xml',data:'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/></Types>'},
+    {name:'_rels/.rels',data:'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>'},
+    {name:'word/_rels/document.xml.rels',data:'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>'},
+    {name:'word/styles.xml',data:polXStyles()},
+    {name:'word/document.xml',data:polXDocXml(p,files)}
+  ]);
+  polSaveBlob(blob,polSafeName((p.code?p.code+' ':'')+p.title)+'.docx');
+  toast('Word file downloaded');
+}
+function polPrintCss(){
+  return '@page{size:A4;margin:18mm 16mm}'
+  +'body{font-family:Inter,-apple-system,Segoe UI,Roboto,Arial,sans-serif;color:#16242b;font-size:10.5pt;line-height:1.55;margin:0}'
+  +'.x-head{border-bottom:2px solid #0f3d4c;padding-bottom:10px;margin-bottom:18px}'
+  +'.x-code{font-size:8.5pt;letter-spacing:.08em;text-transform:uppercase;color:#12655f;font-weight:600}'
+  +'.x-title{font-size:22pt;line-height:1.15;margin:6px 0 8px;color:#0f3d4c;font-weight:600}'
+  +'.x-meta{font-size:8.5pt;color:#5c727d}.x-meta b{color:#243b45;font-weight:600;margin-right:3px}.x-meta span{margin-right:14px;white-space:nowrap}'
+  +'h1,h2,h3,h4,h5,h6{color:#0f3d4c;page-break-after:avoid;margin:16px 0 6px;line-height:1.25}'
+  +'h1{font-size:15pt}h3{font-size:12.5pt;color:#12655f}h6{font-size:10.5pt;color:#243b45}'
+  +'p{margin:0 0 8px}ul,ol{margin:0 0 10px;padding-left:20px}li{margin-bottom:3px}'
+  +'table{border-collapse:collapse;width:100%;margin:10px 0;font-size:9.5pt;page-break-inside:avoid}'
+  +'th,td{border:1px solid #c7d2d7;padding:5px 7px;text-align:left;vertical-align:top}th{background:#eef4f5;font-weight:600}'
+  +'img{max-width:100%;height:auto}figure{margin:10px 0}'
+  +'.x-forms{margin-top:22px;border-top:1px solid #c7d2d7;padding-top:10px}.x-forms h2{font-size:11pt;margin:0 0 6px}'
+  +'.x-forms li{font-size:9.5pt;word-break:break-all}';
+}
+function polExportPdf(p){
+  const files=polFiles(p.id);
+  const meta=[];
+  if(p.code) meta.push('<span><b>Document code</b>'+esc(p.code)+'</span>');
+  if(p.current_version) meta.push('<span><b>Version</b>'+esc(p.current_version)+'</span>');
+  if(p.issue_no) meta.push('<span><b>Issue no</b>'+esc(p.issue_no)+'</span>');
+  if(p.issue_date) meta.push('<span><b>Issue date</b>'+esc(fmt(p.issue_date))+'</span>');
+  if(p.revision_no) meta.push('<span><b>Revision no</b>'+esc(p.revision_no)+'</span>');
+  if(p.revision_date) meta.push('<span><b>Revision date</b>'+esc(fmt(p.revision_date))+'</span>');
+  const forms=files.length?('<div class="x-forms"><h2>Forms and attachments</h2><ul>'+files.map(function(f){return '<li>'+esc(f.title||'File')+(f.missing?' (missing on the old site)':'')+(f.url?' — '+esc(f.url):'')+'</li>';}).join('')+'</ul></div>'):'';
+  const w=window.open('','_blank');
+  if(!w){ toast('Allow pop-ups to save the PDF'); return; }
+  w.document.open();
+  w.document.write('<!doctype html><html lang="en" dir="ltr"><head><meta charset="utf-8"><title>'+esc((p.code?p.code+' ':'')+p.title)+'</title><style>'+polPrintCss()+'</style></head><body>'
+    +'<div class="x-head"><div class="x-code">'+esc(p.code||'No code')+'</div><div class="x-title">'+esc(p.title)+'</div><div class="x-meta">'+meta.join('')+'</div></div>'
+    +'<div class="pl-body" dir="auto">'+polBodyDisplay(p.body_html||'')+'</div>'+forms
+    +'</body></html>');
+  w.document.close();
+  const go=function(){ try{ w.focus(); w.print(); }catch(e){} };
+  setTimeout(go,900);
+  toast('Choose "Save as PDF" in the print dialog');
+}
+/* ===== end policy export ===== */
