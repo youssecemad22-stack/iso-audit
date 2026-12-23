@@ -1958,6 +1958,19 @@ function polDocRow(p,showPath){
   <div><div class="tt"><bdi>${esc(p.title)}</bdi></div><div class="mt">${esc(path||p.department||'')}${kids.length?' · '+kids.length+' inside':''}</div></div>
   <div class="rt">${sec?'<span class="pl-chip" style="background:#f1f4f5;color:#5f737c">Section</span>':polKindChip(p.kind||'policy')}${sec?'':polStatChip(p.status)}${fl?`<span>${fl} file${fl===1?'':'s'}</span>`:''}<span>${p.updated_at?fmt(String(p.updated_at).slice(0,10)):''}</span></div></a>`;
 }
+function polExportLibrary(){
+  const st=polState();
+  const rows=(st.policies||[]).slice().sort(function(a,b){return String(a.code||'').localeCompare(String(b.code||''),undefined,{numeric:true});});
+  const out=rows.map(function(p){ return {
+    code:p.code||null, title:p.title||null, title_ar:p.title_ar||null,
+    node_type:p.node_type||null, status:p.status||null, department:p.department||null,
+    current_version:p.current_version||null, body_html:p.body_html||null,
+    body_text:p.body_text||null, updated_at:p.updated_at||null }; });
+  const d=new Date();
+  const stamp=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+  polSaveBlob(new Blob([JSON.stringify(out,null,1)],{type:'application/json'}),'raya-policy-library-'+stamp+'.json');
+  toast('Library exported: '+out.length+' rows');
+}
 function polRoots(){
   const g=polGate(); if(g) return g;
   const roots=polChildren(null); const st=polState(); const docs=st.policies.filter(p=>!polIsSection(p)).length;
@@ -1966,7 +1979,7 @@ function polRoots(){
   const cards=roots.map(r=>{ const s=polStats(r.id); const last=polLast(r.id);
     return `<a class="pl-sec" href="#/pol/s/${r.id}"><div class="nm"><bdi>${esc(r.title)}</bdi></div><div class="mt"><span><b>${s.docs}</b> documents</span>${s.secs?`<span><b>${s.secs}</b> section${s.secs===1?'':'s'}</span>`:''}${s.files?`<span><b>${s.files}</b> file${s.files===1?'':'s'}</span>`:''}${last?`<span>updated ${fmt(last.slice(0,10))}</span>`:''}</div></a>`; }).join('');
   const results=searching?polFilter(st.policies.filter(polHasText)).sort((a,b)=>String(a.title||'').localeCompare(String(b.title||''),undefined,{numeric:true})):null;
-  return layout(polCss()+`<div class="pl-wrap">${polHead(t('pol'),`${st.policies.length} items · ${docs} documents · ${st.policies.length-docs} sections · ${st.files.length} attached files`,canAudit()?`<a class="btn" href="#/pol/new">New document</a>`:'')}
+  return layout(polCss()+`<div class="pl-wrap">${polHead(t('pol'),`${st.policies.length} items · ${docs} documents · ${st.policies.length-docs} sections · ${st.files.length} attached files`,(role()==='owner'?`<button class="btn sec" data-a="polexplib" title="Downloads every document and section in the library, exactly as stored, as one JSON file">Download the whole library (JSON)</button>`:'')+(canAudit()?`<a class="btn" href="#/pol/new">New document</a>`:''))}
   ${polBar()}
   ${searching?`<div class="pl-list">${results.length?results.map(p=>polDocRow(p,true)).join(''):'<div class="pl-empty">Nothing matches that.</div>'}</div>`
    :`<div class="pl-grid">${cards}</div>${polRootsLower()}`}
@@ -2260,6 +2273,7 @@ document.addEventListener('click',async e=>{
     const row={title:ttl,kind:g('kind')||'policy',parent_id:g('parent')||null,code:g('code')||null,status:'draft',department:'',body_html:'',body_text:'',sort:999,current_version:'1.0',updated_at:new Date().toISOString()};
     S.busy=true; render();
     DB.polCreate(row).then(r=>{ S.busy=false; S.polNew=false; return polLoad(true).then(()=>{ toast('Created'); location.hash='#/pol/'+(r&&r.id?r.id:''); render(); }); }).catch(er=>{ S.busy=false; S.err=er.message||String(er); render(); }); }
+  else if(a==='polexplib'){ polExportLibrary(); }
   else if(a==='polexp'){ S.polExp=!S.polExp; render(); }
   else if(a==='polx'){ const p0=polById(el.dataset.id); S.polExp=false; render(); if(!p0) return;
     const p=polLocalized(p0);
