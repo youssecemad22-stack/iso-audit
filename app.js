@@ -1837,18 +1837,30 @@ function polCss(){ return `<style>
 .pl-meta{display:grid;grid-template-columns:repeat(auto-fit,minmax(128px,1fr));gap:16px 20px;margin-top:20px;padding-top:18px;border-top:1px solid #eef2f3}
 .pl-meta .l{font-size:11.5px;color:var(--mut);letter-spacing:.02em;text-transform:uppercase}
 .pl-meta .v{font-size:13.5px;margin-top:3px}
-.pl-body{font-size:15.5px;line-height:1.78;color:#26383f;max-width:68ch;letter-spacing:.001em}
+.pl-body{font-size:15.5px;line-height:1.72;color:#26383f;max-width:70ch;letter-spacing:.001em}
 .pl-body>*:first-child{margin-top:0}
-.pl-body h1,.pl-body h2{position:relative;font-size:21px;line-height:1.26;font-weight:650;color:#0c3a48;letter-spacing:-.012em;margin:44px 0 16px;padding-top:22px;border-top:1px solid #e8eff0}
+/* section */
+.pl-body h1,.pl-body h2{position:relative;font-size:23px;line-height:1.24;font-weight:700;color:#0a3240;letter-spacing:-.017em;margin:52px 0 16px;padding-top:26px;border-top:1px solid #e6eef0}
 .pl-body h1:first-child,.pl-body h2:first-child{border-top:0;padding-top:0;margin-top:0}
-.pl-body h1::before,.pl-body h2::before{content:"";position:absolute;top:-1px;inset-inline-start:0;width:44px;height:2px;background:var(--acc)}
-.pl-body h3{font-size:17.5px;line-height:1.34;font-weight:650;color:#14262d;letter-spacing:-.006em;margin:32px 0 12px}
-.pl-body h4{font-size:15px;font-weight:650;color:#1f3a44;margin:22px 0 8px}
-.pl-body h5,.pl-body h6{font-size:12.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#5d7078;margin:20px 0 8px}
-.pl-body p{margin:13px 0}
-.pl-body ul,.pl-body ol{margin:12px 0;padding-inline-start:24px}
-.pl-body li{margin:7px 0;padding-inline-start:2px}
-.pl-body li::marker{color:#14a38b}
+.pl-body h1::before,.pl-body h2::before{content:"";position:absolute;top:-1px;inset-inline-start:0;width:52px;height:2px;background:var(--acc)}
+/* sub-section */
+.pl-body h3{font-size:18.5px;line-height:1.3;font-weight:700;color:#0f3d4c;letter-spacing:-.012em;margin:38px 0 12px}
+/* sub-sub */
+.pl-body h4{font-size:17px;line-height:1.34;font-weight:700;color:#0f3d4c;letter-spacing:-.008em;margin:34px 0 10px}
+/* minor heading */
+.pl-body h5,.pl-body h6{font-size:13px;line-height:1.4;font-weight:700;letter-spacing:.055em;text-transform:uppercase;color:#4b646e;margin:26px 0 8px}
+/* labels used as headings: anchors without a destination, and toggle buttons */
+.pl-body a:not([href]),.pl-body a[role="button"]{display:block;font-size:15.5px;line-height:1.4;font-weight:650;color:#0a3240;text-decoration:none;letter-spacing:-.004em;margin:26px 0 6px;padding-inline-start:11px;border-inline-start:2px solid #cfe8e2}
+.pl-body a:not([href]):hover,.pl-body a[role="button"]:hover{color:#0d7a68;border-inline-start-color:var(--acc)}
+/* body belongs to the heading above it */
+.pl-body h1+p,.pl-body h2+p,.pl-body h3+p,.pl-body h4+p,.pl-body h5+p,.pl-body h6+p{margin-top:6px}
+.pl-body h1+ol,.pl-body h2+ol,.pl-body h3+ol,.pl-body h4+ol,.pl-body h5+ol,.pl-body h6+ol,
+.pl-body h1+ul,.pl-body h2+ul,.pl-body h3+ul,.pl-body h4+ul,.pl-body h5+ul,.pl-body h6+ul{margin-top:4px}
+.pl-body a:not([href])+ol,.pl-body a:not([href])+ul,.pl-body a[role="button"]+ol,.pl-body a[role="button"]+ul{margin-top:4px}
+.pl-body p{margin:10px 0}
+.pl-body ul,.pl-body ol{margin:10px 0 16px;padding-inline-start:24px}
+.pl-body li{margin:5px 0;padding-inline-start:2px}
+.pl-body li::marker{color:#14a38b;font-weight:600}
 .pl-body strong,.pl-body b{font-weight:650;color:#14262d}
 .pl-body em,.pl-body i{font-style:italic;color:#33474f}
 .pl-body a{color:#0d7a68;text-decoration:underline;text-decoration-color:#bfe0d8;text-underline-offset:2px}
@@ -1863,6 +1875,7 @@ function polCss(){ return `<style>
 .pl-body blockquote{margin:20px 0;padding:14px 20px;border-inline-start:3px solid var(--acc);background:#f6faf9;border-radius:0 12px 12px 0;color:#2b444d}
 .pl-body hr{border:0;border-top:1px solid #e8eff0;margin:30px 0}
 .pl-body br{line-height:2}
+
 .pl-files .fr{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid #eef2f3}
 .pl-files .fr:last-child{border-bottom:0;padding-bottom:0}
 .pl-files .nm{font-size:13.5px;line-height:1.35;word-break:break-word}
