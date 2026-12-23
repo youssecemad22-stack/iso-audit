@@ -1832,6 +1832,13 @@ function polCss(){ return `<style>
 .pl-row .mt{margin-top:3px;font-size:12.5px;color:var(--mut)}
 .pl-row .rt{display:flex;align-items:center;gap:12px;font-size:12.5px;color:var(--mut);white-space:nowrap}
 .pl-chip{display:inline-block;padding:3px 9px;border-radius:999px;font-size:11.5px;font-weight:600;white-space:nowrap}
+.pl-lang{display:inline-flex;border:1px solid #d7e0e6;border-radius:999px;overflow:hidden;margin:0 0 10px}
+.pl-lang button{border:0;background:#fff;color:#5f737c;font:inherit;font-size:12.5px;font-weight:600;padding:5px 13px;cursor:pointer}
+.pl-lang button.on{background:#0f3d4c;color:#fff}
+.pl-body.pl-rtl{direction:rtl;text-align:right}
+.pl-body.pl-rtl h1,.pl-body.pl-rtl h2,.pl-body.pl-rtl h3,.pl-body.pl-rtl h4,.pl-body.pl-rtl h5,.pl-body.pl-rtl h6{text-align:right}
+.pl-body.pl-rtl ul,.pl-body.pl-rtl ol{padding-right:22px;padding-left:0}
+.pl-body.pl-rtl table{direction:rtl}
 .pl-sec-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 20px;border-bottom:1px solid #edf1f2;text-decoration:none;color:var(--ink)}
 .pl-sec-row:last-child{border-bottom:0}
 .pl-sec-row:hover{background:#f8fbfb}
@@ -2065,6 +2072,9 @@ function polSigPadUseSaved(){ const c=document.getElementById('sigPad'); if(!c||
     x.drawImage(im,(c.width-w)/2,(c.height-h)/2,w,h); x.restore(); c.dataset.dirty='1'; const hint=document.getElementById('sigHint'); if(hint) hint.style.display='none'; };
   im.src=S.mySig.image; }
 /* ===== end approvals / signatures ===== */
+function polHasAr(p){ return !!(p&&p.body_html_ar&&String(p.body_html_ar).replace(/<[^>]+>/g,'').replace(/\s+/g,'').length>0); }
+function polLangOf(id){ try{ return localStorage.getItem('pol_lang_'+id)==='ar'?'ar':'en'; }catch(e){ return 'en'; } }
+function polSetLang(id,lang){ try{ localStorage.setItem('pol_lang_'+id,lang==='ar'?'ar':'en'); }catch(e){} render(); }
 function polDoc(id){
   const g=polGate(); if(g) return g;
   const p=polById(id);
@@ -2074,7 +2084,12 @@ function polDoc(id){
   const meta=(l,v)=>`<div><div class="l">${l}</div><div class="v">${v||'<span style="color:#b3c0c5">—</span>'}</div></div>`;
   const crumb=polCrumb([{t:t('pol'),href:'#/pol'}].concat(path.slice(0,-1).map(n=>({t:n.title,href:`#/pol/s/${n.id}`}))).concat([{t:p.title}]));
   const fileRows=files.map(f=>`<div class="fr"><div><div class="nm">${polFileName(f.title)}</div><div class="mt">${(polExt(f.url)||'file').toUpperCase()} · ${f.source==='media'?'attached to the page':'linked in the text'}</div></div><div>${f.missing?`<span class="pl-chip" style="background:#fdecec;color:#a32626">missing</span>`:(f.file_path?`<button class="btn sec sm" data-a="polfile" data-v="${esc(f.file_path)}">Open</button>`:`<a class="btn sec sm" href="${esc(f.url)}" target="_blank" rel="noopener">Open</a>`)}</div></div>`).join('');
-  const body=polHasText(p)?`<div class="pl-card"><div class="pl-body" dir="auto">${polBodyDisplay(p.body_html)}</div></div>`:`<div class="pl-card"><div class="pl-empty">This document has no text yet. Use Edit to write it.</div></div>`;
+  const hasAr=polHasAr(p); const lang=hasAr?polLangOf(p.id):'en';
+  const body=(lang==='ar')
+    ? `<div class="pl-card"><div class="pl-body pl-rtl" dir="rtl">${polBodyDisplay(p.body_html_ar)}</div></div>`
+    : (polHasText(p)?`<div class="pl-card"><div class="pl-body" dir="auto">${polBodyDisplay(p.body_html)}</div></div>`:`<div class="pl-card"><div class="pl-empty">This document has no text yet. Use Edit to write it.</div></div>`);
+  const langSwitch=hasAr?`<span class="pl-lang"><button class="${lang==='en'?'on':''}" data-a="pollang" data-id="${p.id}" data-v="en">EN</button><button class="${lang==='ar'?'on':''}" data-a="pollang" data-id="${p.id}" data-v="ar">عربي</button></span>`:'';
+  const titleShow=(lang==='ar'&&p.title_ar)?p.title_ar:p.title;
   if(polHasApprovals(p)){ if(!S.polSig||!S.polSig[String(p.id)]){ if(!S.sigLoading){ S.sigLoading={}; }
         if(!S.sigLoading[String(p.id)]){ S.sigLoading[String(p.id)]=1;
           DB.sigLoad(p.id).then(r=>{ S.polSig=S.polSig||{}; S.polSig[String(p.id)]=r||[]; delete S.sigLoading[String(p.id)]; render(); })
@@ -2083,7 +2098,8 @@ function polDoc(id){
   <div class="pl-doc"><div>
     <div class="pl-card" style="padding-top:22px;border-top:3px solid #0f3d4c">
       <div class="row" style="gap:10px;align-items:center">${p.code?`<span class="cd" style="font-family:ui-monospace,Menlo,monospace;font-size:12.5px;color:var(--pri)">${esc(p.code)}</span>`:(polIsSection(p)?'':'<span class="pl-chip" style="background:#f4f6f7;color:#6b7c85">no code</span>')}${polIsSection(p)?'<span class="pl-chip" style="background:#f1f4f5;color:#5f737c">Section</span>':polKindChip(p.kind||'policy')}${polStatChip(p.status)}</div>
-      <h1 class="pl-title"><bdi>${esc(p.title)}</bdi></h1>
+      ${langSwitch}
+      <h1 class="pl-title"><bdi>${esc(titleShow)}</bdi></h1>
       <div class="pl-meta">${meta('Section',esc(p.department||''))}${meta('Owner',esc(p.owner_name||''))}${meta('Issue date',p.issue_date?fmt(p.issue_date):'')}${meta('Issue no.',esc(p.issue_no||''))}${meta('Revision date',p.revision_date?fmt(p.revision_date):'')}${meta('Revision no.',esc(p.revision_no||''))}${meta('Version',esc(p.current_version||'1.0'))}${meta('Original',p.source_url?`<a href="${esc(p.source_url)}" target="_blank" rel="noopener" style="color:#0d7a68">open</a>`:'')}</div>
       <div class="row" style="margin-top:18px">${canAudit()?`<a class="btn" href="#/pol/${p.id}/edit">Edit</a>`:''}<span class="pl-exp"><button class="btn sec" data-a="polexp" data-id="${p.id}">Export</button>${S.polExp?`<div class="pl-menu"><button data-a="polx" data-id="${p.id}" data-v="docx">Word (.docx)</button><button data-a="polx" data-id="${p.id}" data-v="pdf">PDF</button></div>`:''}</span>${parent?`<a class="btn sec" href="#/pol/s/${parent.id}">Back to ${esc(parent.title.length>28?parent.title.slice(0,26)+'…':parent.title)}</a>`:'<a class="btn sec" href="#/pol">Back to Policies</a>'}</div>
     </div>
@@ -2239,6 +2255,7 @@ document.addEventListener('click',async e=>{
     toast(el.dataset.v==='docx'?'Building the Word file…':'Building the PDF…');
     try{ if(el.dataset.v==='docx') polExportDocx(p); else polExportPdf(p); }
     catch(er){ S.err='Export failed: '+((er&&er.message)||String(er)); render(); } }
+  else if(a==='pollang'){ polSetLang(el.dataset.id, el.dataset.v); }
   else if(a==='polsign'){ const id=el.dataset.id; S.sigModal={id:id,field:el.dataset.f}; render(); setTimeout(polSigPadInit,0); if(!S.mySig){ DB.mySig().then(r=>{S.mySig=r;}).catch(()=>{}); } }
   else if(a==='sigclear'){ polSigPadClear(); }
   else if(a==='siguse'){ polSigPadUseSaved(); }
