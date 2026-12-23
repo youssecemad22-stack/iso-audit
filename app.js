@@ -2014,14 +2014,16 @@ async function polDocHash(p){
     return Array.prototype.map.call(new Uint8Array(h),b=>('0'+b.toString(16)).slice(-2)).join(''); }
   catch(e){ return null; }
 }
+function polSignedInText(p){ return /\bsigned\s+(by|on)\b/i.test(String(p.body_html||'')); }
 function polSigCard(p){
-  const rows=polSigRows(p); const v=String(p.current_version||'1.0');
+  const rows=polSigRows(p); const v=String(p.current_version||'1.0'); const inText=polSignedInText(p);
   const cell=(k,label)=>{ const s=rows.filter(r=>r.field===k)[0];
     return `<div class="sg-cell"><div class="lb">${label}</div>`
       + (s?`<img src="${s.image}" alt="Signature"><div class="nm">${esc(s.signer_name||'')}</div><div class="dt">${fmt(String(s.signed_at||'').slice(0,10))} &middot; version ${esc(s.version||'')}</div>`
-           :`<div class="sg-blank"></div><button class="btn sec sm" data-a="polsign" data-id="${esc(p.id)}" data-f="${k}">Sign</button>`)
+           :(inText?`<div class="sg-blank"></div><div class="dt">Signed in the document text</div>`
+           :`<div class="sg-blank"></div><button class="btn sec sm" data-a="polsign" data-id="${esc(p.id)}" data-f="${k}">Sign</button>`))
       + `</div>`; };
-  return `<div class="pl-card pl-sig"><h3>Approvals</h3><div class="sub">Signing records your account name and the date against version ${esc(v)}. A signature cannot be edited or removed once applied.</div>`
+  return `<div class="pl-card pl-sig"><h3>Approvals</h3><div class="sub">${inText?'This document already carries signatures in its text. Signing here is closed so the two cannot disagree.':'Signing records your account name and the date against version '+esc(v)+'. A signature cannot be edited or removed once applied.'}</div>`
     + `<div class="sg-grid">${cell('prepared','Prepared By')}${cell('reviewed','Reviewed By')}${cell('approved','Approved By')}</div></div>`;
 }
 function polSigModal(p){
@@ -2232,7 +2234,10 @@ document.addEventListener('click',async e=>{
     S.busy=true; render();
     DB.polCreate(row).then(r=>{ S.busy=false; S.polNew=false; return polLoad(true).then(()=>{ toast('Created'); location.hash='#/pol/'+(r&&r.id?r.id:''); render(); }); }).catch(er=>{ S.busy=false; S.err=er.message||String(er); render(); }); }
   else if(a==='polexp'){ S.polExp=!S.polExp; render(); }
-  else if(a==='polx'){ const p=polById(el.dataset.id); S.polExp=false; render(); if(!p) return; if(el.dataset.v==='docx') polExportDocx(p); else polExportPdf(p); }
+  else if(a==='polx'){ const p=polById(el.dataset.id); S.polExp=false; render(); if(!p) return;
+    toast(el.dataset.v==='docx'?'Building the Word file…':'Building the PDF…');
+    try{ if(el.dataset.v==='docx') polExportDocx(p); else polExportPdf(p); }
+    catch(er){ S.err='Export failed: '+((er&&er.message)||String(er)); render(); } }
   else if(a==='polsign'){ const id=el.dataset.id; S.sigModal={id:id,field:el.dataset.f}; render(); setTimeout(polSigPadInit,0); if(!S.mySig){ DB.mySig().then(r=>{S.mySig=r;}).catch(()=>{}); } }
   else if(a==='sigclear'){ polSigPadClear(); }
   else if(a==='siguse'){ polSigPadUseSaved(); }
@@ -2352,7 +2357,6 @@ async function boot(){
   await route();
 }
 boot().catch(e=>{ $app.innerHTML='<div class="login"><div class="card"><p class="err">'+esc(e.message)+'</p></div></div>'; });
-})();
 /* ===== policy export ===== */
 function polXEsc(t){ return String(t==null?'':t).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
 function polXRuns(node){
@@ -2503,6 +2507,9 @@ function polSaveBlob(blob,name){
 }
 function polSafeName(s){ return String(s||'document').replace(/[\\/:*?"<>|]+/g,'-').replace(/\s+/g,' ').trim().slice(0,90); }
 function polExportDocx(p){
+  try{ polExportDocxRun(p); }catch(er){ toast('Word export failed: '+((er&&er.message)||String(er))); throw er; }
+}
+function polExportDocxRun(p){
   const files=polFiles(p.id);
   const blob=polXZip([
     {name:'[Content_Types].xml',data:'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/></Types>'},
@@ -2546,16 +2553,20 @@ function polExportPdf(p){
         return '<td>'+(r?('<img src="'+r.image+'" style="height:38px;max-width:100%"><div style="font-size:8.5pt;margin-top:4px"><b>'+esc(r.signer_name||'')+'</b></div><div style="font-size:8pt;color:#5c727d">'+esc(String(r.signed_at||'').slice(0,10))+' &middot; v'+esc(r.version||'')+'</div>'):'<div style="height:38px"></div>')+'</td>';}).join('')
     +'</tr></tbody></table></div>'):'';
   const forms=files.length?('<div class="x-forms"><h2>Forms and attachments</h2><ul>'+files.map(function(f){return '<li>'+esc(f.title||'File')+(f.missing?' (missing on the old site)':'')+(f.url?' — '+esc(f.url):'')+'</li>';}).join('')+'</ul></div>'):'';
-  const w=window.open('','_blank');
-  if(!w){ toast('Allow pop-ups to save the PDF'); return; }
-  w.document.open();
-  w.document.write('<!doctype html><html lang="en" dir="ltr"><head><meta charset="utf-8"><title>'+esc((p.code?p.code+' ':'')+p.title)+'</title><style>'+polPrintCss()+'</style></head><body>'
+  const html='<!doctype html><html lang="en" dir="ltr"><head><meta charset="utf-8"><title>'+esc((p.code?p.code+' ':'')+p.title)+'</title><style>'+polPrintCss()+'</style></head><body>'
     +'<div class="x-head"><div class="x-code">'+esc(p.code||'No code')+'</div><div class="x-title">'+esc(p.title)+'</div><div class="x-meta">'+meta.join('')+'</div></div>'
     +'<div class="pl-body" dir="auto">'+polBodyDisplay(p.body_html||'')+'</div>'+sigBlock+forms
-    +'</body></html>');
-  w.document.close();
+    +'</body></html>';
+  let w=null;
+  try{ w=window.open('','_blank'); }catch(e){ w=null; }
+  if(!w){ /* pop-up blocked, which is what in-app browsers do: open the same view in this tab instead */
+    try{ const bl=new Blob([html],{type:'text/html'}); const u=URL.createObjectURL(bl); toast('Opening the print view in this tab'); location.href=u; return; }
+    catch(e2){ toast('PDF export failed: '+((e2&&e2.message)||String(e2))); return; } }
+  try{ w.document.open(); w.document.write(html); w.document.close(); }
+  catch(e){ toast('PDF export failed: '+((e&&e.message)||String(e))); try{ w.close(); }catch(_){} return; }
   const go=function(){ try{ w.focus(); w.print(); }catch(e){} };
   setTimeout(go,900);
   toast('Choose "Save as PDF" in the print dialog');
 }
 /* ===== end policy export ===== */
+})();
