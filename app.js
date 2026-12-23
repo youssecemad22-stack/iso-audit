@@ -2561,10 +2561,25 @@ function polPrintDoc(p){
   const byField=function(k){ return sigs.filter(function(x){return x.field===k;})[0]||null; };
   const sigCell=function(k){
     const s=byField(k);
-    if(s) return '<img src="'+s.image+'" alt=""><div class="sg-n">'+esc(s.signer_name||'')+'</div><div class="sg-d">'+esc(String(s.signed_at||'').slice(0,10))+'</div>';
-    return inText?'<div class="sg-d">Signed in the document text</div>':'';
+    const lab='<div class="sg-l">Signature:</div>';
+    if(s) return lab+'<img src="'+s.image+'" alt=""><div class="sg-n">'+esc(s.signer_name||'')+'</div><div class="sg-d">'+esc(String(s.signed_at||'').slice(0,10))+'</div>';
+    return lab+(inText?'<div class="sg-d">Signed in the document text</div>':'');
   };
   const dept=(p.department||'Raya Smart Buildings');
+  const eyebrow=(function(){
+    try{
+      const d=document.createElement('div'); d.innerHTML=polBodyDisplay(p.body_html||'');
+      const hs=d.querySelectorAll('h1,h2,h3,h4,h5,h6');
+      for(let i=0;i<hs.length;i++){
+        const t=(hs[i].textContent||'').trim();
+        if(!t||t.length>42) continue;
+        if(/document\s*data|document\s*control|approval|revision|version\s*history/i.test(t)) continue;
+        if(t.toUpperCase()===String(p.title||'').trim().toUpperCase()) continue;
+        return t;
+      }
+    }catch(e){}
+    return String(dept).toUpperCase();
+  })();
   const versions=polPrintVersions(p);
   const revRows=versions.length?versions.map(function(v){
       return '<tr><td>'+esc(v.version||'')+'</td><td>'+esc(String(v.saved_at||'').slice(0,10))+'</td><td>'+esc(v.note||'')+'</td></tr>';}).join('')
@@ -2574,7 +2589,7 @@ function polPrintDoc(p){
    +'<div class="band"></div><div class="band2"></div>'
    +'<img class="cv-logo" src="'+RAYA+'" alt="Raya Smart Buildings">'
    +'<div class="cv-body">'
-   +'<div class="cv-eyebrow">'+esc(String(dept).toUpperCase())+'</div>'
+   +'<div class="cv-eyebrow">'+esc(String(eyebrow).toUpperCase())+'</div>'
    +'<h1 class="cv-title">'+esc(String(p.title||'').toUpperCase())+'</h1>'
    +'<div class="cv-bar"></div>'
    +(desc?'<p class="cv-desc">'+esc(desc)+'</p>':'')
@@ -2632,9 +2647,10 @@ function polPrintCss(p){
   return '@page{size:A4;margin:26mm 16mm 16mm 16mm;'
    +'@top-left{content:url("'+POL_LOGO+'");}'
    +'@bottom-left{content:"'+code+'";font-family:Inter,Arial,sans-serif;font-size:7.5pt;color:#66727e}'
+   +'@bottom-center{content:"Raya Smart Buildings  |  Controlled Document";font-family:Inter,Arial,sans-serif;font-size:7.5pt;color:#66727e}'
    +'@bottom-right{content:"Page " counter(page) " of " counter(pages);font-family:Inter,Arial,sans-serif;font-size:7.5pt;color:#66727e}'
    +'}'
-   +'@page:first{margin:0;@top-left{content:none}@bottom-left{content:none}@bottom-right{content:none}}'
+   +'@page:first{margin:0;@top-left{content:none}@bottom-left{content:none}@bottom-center{content:none}@bottom-right{content:none}}'
    +'*{box-sizing:border-box}'
    +'body{font-family:Inter,-apple-system,Segoe UI,Roboto,Arial,sans-serif;color:#1e2933;font-size:10.5pt;line-height:1.5;margin:0}'
    +'@top-left{margin:0 0 0 0}'
@@ -2664,7 +2680,7 @@ function polPrintCss(p){
    +'.appr tr.role td{background:#eaf1f8;color:#082391;text-align:center;font-weight:600}'
    +'.appr tr.sigrow td{height:22mm}'
    +'.appr .sigrow img{height:15mm;max-width:100%;object-fit:contain;display:block}'
-   +'.sg-n{font-size:8.5pt;font-weight:600;margin-top:1mm}.sg-d{font-size:8pt;color:#66727e}'
+   +'.sg-l{font-size:8.5pt;color:#1e2933;margin-bottom:1.5mm}.sg-n{font-size:8.5pt;font-weight:600;margin-top:1mm}.sg-d{font-size:8pt;color:#66727e}'
    +'.rev td{text-align:left}.rev th{text-align:center}'
    +'.body h1{color:#082391;font-size:15pt;margin:7mm 0 2.5mm;padding-bottom:1.6mm;border-bottom:1px solid #c8d4e2;page-break-after:avoid}'
    +'.body h2{color:#082391;font-size:13pt;margin:6mm 0 2mm;page-break-after:avoid}'
