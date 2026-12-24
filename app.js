@@ -1770,7 +1770,7 @@ function polFileName(t){ const s=String(t||''); if(!/[\u0600-\u06FF]/.test(s)) r
   return `<span style="display:inline-block;vertical-align:bottom" dir="auto">${esc(s.slice(0,i))}</span><span dir="ltr">${esc(s.slice(i))}</span>`; }
 function polFiles(id){ return polState().files.filter(f=>String(f.policy_id)===String(id)); }
 function polChildren(id){ const rank=p=>/^\s*process documents\s*$/i.test(String(p.title||''))?0:1;
-  return polState().policies.filter(p=>String(p.parent_id||'')===String(id||'')&&String(p.node_type||'')!=='sop').sort((a,b)=>(id?0:(rank(a)-rank(b)))||((+a.sort||0)-(+b.sort||0))||String(a.title||'').localeCompare(String(b.title||''))); }
+  return polState().policies.filter(p=>String(p.parent_id||'')===String(id||'')&&String(p.kind||'')!=='sop').sort((a,b)=>(id?0:(rank(a)-rank(b)))||((+a.sort||0)-(+b.sort||0))||String(a.title||'').localeCompare(String(b.title||''))); }
 function polDesc(id){ const out=[]; (function w(x){ polChildren(x).forEach(c=>{ out.push(c); w(c.id); }); })(id); return out; }
 function polPath(id){ const out=[]; let n=polById(id),g=0; while(n&&g++<12){ out.unshift(n); n=n.parent_id?polById(n.parent_id):null; } return out; }
 function polHasText(p){ return !!(p&&p.body_text&&String(p.body_text).trim()); }
@@ -2037,7 +2037,7 @@ function polFeat(docs){
 }
 /* ---------------- SOPs: a separate shelf, not part of the policies tree ---------------- */
 const SOP_STAT={draft:['#fdf3e0','#8a5b00','Draft'],review:['#e7effa','#1f4e8c','In review'],approved:['#e7f4ec','#1c6b45','Approved']};
-function sopState(){ const st=polState(); return (st.policies||[]).filter(p=>String(p.node_type||'')==='sop'); }
+function sopState(){ const st=polState(); return (st.policies||[]).filter(p=>String(p.kind||'')==='sop'); }
 function sopByCode(a,b){ return String(a.code||'').localeCompare(String(b.code||''),undefined,{numeric:true}); }
 function sopChip(s){ const m=SOP_STAT[String(s||'draft').toLowerCase()]||SOP_STAT.draft; return `<span class="pl-chip" style="background:${m[0]};color:${m[1]}">${m[2]}</span>`; }
 function sopCounts(list){ const c={draft:0,review:0,approved:0}; list.forEach(p=>{ const s=String(p.status||'draft').toLowerCase(); if(c[s]===undefined) c.draft++; else c[s]++; }); return c; }
@@ -2050,7 +2050,7 @@ function sopBlock(){
 function sopDoc(id){
   const g=polGate(); if(g) return g;
   const p=polById(id);
-  if(!p||String(p.node_type||'')!=='sop') return layout(polCss()+`<div class="pl-wrap">${polHead('Not found','')}<div class="pl-card"><a class="btn sec" href="#/sop">Back to SOPs</a></div></div>`);
+  if(!p||String(p.kind||'')!=='sop') return layout(polCss()+`<div class="pl-wrap">${polHead('Not found','')}<div class="pl-card"><a class="btn sec" href="#/sop">Back to SOPs</a></div></div>`);
   const hasAr=polHasAr(p); const lang=hasAr?polLangOf(p.id):'en';
   const body=(lang==='ar')?`<div class="pl-card"><div class="pl-body pl-rtl" dir="rtl">${polBodyDisplay(p.body_html_ar)}</div></div>`:(polHasText(p)?`<div class="pl-card"><div class="pl-body" dir="auto">${polBodyDisplay(p.body_html)}</div></div>`:`<div class="pl-card"><div class="pl-empty">This SOP has no text yet.</div></div>`);
   const langSwitch=hasAr?`<span class="pl-lang"><button class="${lang==='en'?'on':''}" data-a="pollang" data-id="${p.id}" data-v="en">English</button><button class="${lang==='ar'?'on':''}" data-a="pollang" data-id="${p.id}" data-v="ar">عربي</button></span>`:'';
@@ -2070,7 +2070,7 @@ function sopDoc(id){
 }
 function polRoots(){
   const g=polGate(); if(g) return g;
-  const rootsAll=polChildren(null); const rootDocs=rootsAll.filter(p=>!polIsSection(p)); const roots=rootsAll.filter(p=>polIsSection(p)); const st=polState(); const docs=st.policies.filter(p=>!polIsSection(p)&&String(p.node_type||'')!=='sop').length;
+  const rootsAll=polChildren(null); const rootDocs=rootsAll.filter(p=>!polIsSection(p)); const roots=rootsAll.filter(p=>polIsSection(p)); const st=polState(); const docs=st.policies.filter(p=>!polIsSection(p)&&String(p.kind||'')!=='sop').length;
   const q=S.polQ||(S.polQ={q:'',kind:'',status:'',nocode:false});
   const searching=!!(q.q||q.kind||q.status||q.nocode);
   const cards=roots.map(r=>{ const s=polStats(r.id); const last=polLast(r.id);
@@ -2083,7 +2083,7 @@ function polRoots(){
   </div>`);
 }
 function polRootsLower(){
-  const st=polState(); const leaves=st.policies.filter(p=>!polIsSection(p)&&String(p.node_type||'')!=='sop');
+  const st=polState(); const leaves=st.policies.filter(p=>!polIsSection(p)&&String(p.kind||'')!=='sop');
   const recent=leaves.slice().sort((a,b)=>String(b.updated_at||'').localeCompare(String(a.updated_at||''))).slice(0,6);
   const nocode=leaves.filter(p=>!String(p.code||'').trim()).length;
   const notext=leaves.filter(p=>!polHasText(p)).length;
@@ -2102,7 +2102,7 @@ function polSection(id){
   if(!isAll&&!node) return layout(polCss()+`<div class="pl-wrap">${polHead('Not found','')}<div class="pl-card"><a class="btn sec" href="#/pol">Back to Policies</a></div></div>`);
   const path=isAll?[]:polPath(node.id);
   const kids=isAll?[]:polChildren(node.id).filter(polIsSection);
-  const list=isAll?polState().policies.filter(p=>!polIsSection(p)&&String(p.node_type||'')!=='sop'):(searching?polDesc(node.id).filter(p=>!polIsSection(p)):polChildren(node.id).filter(p=>!polIsSection(p)));
+  const list=isAll?polState().policies.filter(p=>!polIsSection(p)&&String(p.kind||'')!=='sop'):(searching?polDesc(node.id).filter(p=>!polIsSection(p)):polChildren(node.id).filter(p=>!polIsSection(p)));
   const nat=(x,y)=>String(x||'').localeCompare(String(y||''),undefined,{numeric:true});
   const rows=polFilter(list).sort((a,b)=>((isAll||searching)?nat(a.title,b.title):0)||((+a.sort||0)-(+b.sort||0))||nat(a.title,b.title));
   const s=isAll?null:polStats(node.id);
