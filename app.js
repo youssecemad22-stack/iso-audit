@@ -128,6 +128,8 @@ if (CFG.mode === 'demo') {
   DB.docCreate=async(m,vm,file)=>{ store.documents=store.documents||[]; if(store.documents.find(d=>d.site_id===m.site_id&&d.code.toLowerCase()===m.code.toLowerCase())) throw new Error('This code already exists for this site'); const d=Object.assign({id:++store.seq,created_at:new Date().toISOString(),status:'draft'},m); store.documents.push(d); await DB.verAdd(d,vm,file); return d; };
   DB.polLoad=async()=>({policies:(store.policies||[]),files:(store.policy_files||[])});
   DB.polSave=async(p,patch,note)=>{ const a=String(p.current_version||'1.0').split('.'); const vnum=((+a[0]||1)+1)+'.0'; const prevStatus=String(p.status||'draft').toLowerCase(); const manualStatus=(patch&&patch.status&&String(patch.status).toLowerCase()!==prevStatus)?String(patch.status):null; const nextStatus=manualStatus||(prevStatus==='published'?'review':prevStatus); store.policies=(store.policies||[]).map(x=>String(x.id)===String(p.id)?Object.assign({},x,patch,{current_version:vnum,status:nextStatus}):x); store.policy_versions=(store.policy_versions||[]).concat([Object.assign({},p,patch,{policy_id:p.id,version:vnum,note:note||null,status:nextStatus})]); save(); return Object.assign({},p,patch,{current_version:vnum,status:nextStatus}); };
+  DB.sopStatus=async(p,st)=>{ const r=await api('/rest/v1/policies?id=eq.'+p.id,{method:'PATCH',headers:{Prefer:'return=representation'},body:JSON.stringify({status:st,updated_at:new Date().toISOString()})}); return (r&&r[0])||p; };
+  DB.sopStatus=async(p,st)=>{ const r=(store.policies||[]).find(x=>String(x.id)===String(p.id)); if(r){ r.status=st; r.updated_at=new Date().toISOString(); save(); } return r||p; };
   DB.polVersions=async(id)=>(store.policy_versions||[]).filter(v=>String(v.policy_id)===String(id));
   DB.polCreate=async(row)=>{ store.policies=store.policies||[]; const r=Object.assign({id:++store.seq},row); store.policies.push(r); save(); return r; };
   DB.fileOpen=async(v)=>{ const w=window.open(); if(w){ w.document.write('<iframe src="'+v.file_data+'" style="border:0;width:100%;height:100%"></iframe>'); } };
@@ -1678,6 +1680,7 @@ function view(){
     case 'car': return carView(b);
     case 'docs': if(S.docs==null){ loadDocs().then(r=>{render();}).catch(e=>{S.docs={docs:[],vers:[]};S.docFolders=S.docFolders||[];S.err=e.message;render();}); return layout(`<h1>${t('docs')}</h1><div class="empty">…</div>`); } return b?docDetail(+b):docsView();
     case 'pol': { const P=S.route.split('/'); if(!b) return polRoots(); if(b==='s') return polSection(c); if(b==='new') return polNewPage(); if(P[3]==='v') return polVersionPage(b,P[4]); if(c==='edit') return polEditPage(b); return polDoc(b); }
+    case 'sop': return b?sopDoc(b):(function(){ location.hash='#/pol'; return layout(''); })();
     case 'nc': return ncView();
     case 'ceo': return ceoView();
     case 'doc': if(b==='master'){ if(S.docs==null){ loadDocs().then(r=>{render();}).catch(e=>{S.docs={docs:[],vers:[]};S.docFolders=S.docFolders||[];render();}); return layout(`<div class="empty">…</div>`); } return docMaster(decodeURIComponent(c||'')); } return b==='car'?docCar(c):b==='audit'?docAudit(c):docNc(+c);
@@ -1767,7 +1770,7 @@ function polFileName(t){ const s=String(t||''); if(!/[\u0600-\u06FF]/.test(s)) r
   return `<span style="display:inline-block;vertical-align:bottom" dir="auto">${esc(s.slice(0,i))}</span><span dir="ltr">${esc(s.slice(i))}</span>`; }
 function polFiles(id){ return polState().files.filter(f=>String(f.policy_id)===String(id)); }
 function polChildren(id){ const rank=p=>/^\s*process documents\s*$/i.test(String(p.title||''))?0:1;
-  return polState().policies.filter(p=>String(p.parent_id||'')===String(id||'')).sort((a,b)=>(id?0:(rank(a)-rank(b)))||((+a.sort||0)-(+b.sort||0))||String(a.title||'').localeCompare(String(b.title||''))); }
+  return polState().policies.filter(p=>String(p.parent_id||'')===String(id||'')&&String(p.node_type||'')!=='sop').sort((a,b)=>(id?0:(rank(a)-rank(b)))||((+a.sort||0)-(+b.sort||0))||String(a.title||'').localeCompare(String(b.title||''))); }
 function polDesc(id){ const out=[]; (function w(x){ polChildren(x).forEach(c=>{ out.push(c); w(c.id); }); })(id); return out; }
 function polPath(id){ const out=[]; let n=polById(id),g=0; while(n&&g++<12){ out.unshift(n); n=n.parent_id?polById(n.parent_id):null; } return out; }
 function polHasText(p){ return !!(p&&p.body_text&&String(p.body_text).trim()); }
@@ -1949,6 +1952,19 @@ function polCss(){ return `<style>
 .pl-hdr{display:flex;align-items:flex-start;justify-content:space-between;gap:14px;flex-wrap:nowrap}
 .pl-hdr-r{flex:0 0 auto;margin-left:auto}
 .pl-hdr-r .pl-lang{margin:0}
+.sop-sec{margin:26px 0 22px}
+.sop-hd{display:flex;align-items:baseline;justify-content:space-between;gap:14px;margin:0 0 10px}
+.sop-hd h2{margin:0;font-size:18px;font-weight:600;letter-spacing:-.01em}
+.sop-sub{font-size:12.5px;color:var(--mut)}
+.sop-empty{padding:22px 24px}
+.sop-empty .se-t{font-size:15px;font-weight:600}
+.sop-empty .se-p{margin:8px 0 0;font-size:13.5px;color:#54646d;max-width:640px;line-height:1.55}
+.sop-empty .se-k{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:14px;font-size:12px;color:var(--mut)}
+.sop-review{display:flex;align-items:center;justify-content:space-between;gap:18px;margin-top:16px;flex-wrap:wrap}
+.sop-review .sr-l{display:flex;flex-direction:column;gap:3px}
+.sop-review .sr-l b{font-size:14px}
+.sop-review .sr-l span{font-size:13px;color:#54646d}
+.sop-review .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
 </style>`; }
 function polHead(title,sub,right){ return `<div class="pl-head"><div><h1>${esc(title)}</h1>${sub?`<div class="pl-sub">${sub}</div>`:''}</div><div class="row">${right||''}</div></div>`; }
 function polCrumb(list){ return `<div class="pl-crumb">${list.map((x,i)=>`${i?' <span style="opacity:.5">/</span> ':''}${x.href?`<a href="${x.href}">${esc(x.t)}</a>`:`<b>${esc(x.t)}</b>`}`).join('')}</div>`; }
@@ -2019,9 +2035,42 @@ function polFeat(docs){
       <a class="pl-feat-open" href="#/pol/${p.id}">${btn}</a></div></div>`;
   }).join('');
 }
+/* ---------------- SOPs: a separate shelf, not part of the policies tree ---------------- */
+const SOP_STAT={draft:['#fdf3e0','#8a5b00','Draft'],review:['#e7effa','#1f4e8c','In review'],approved:['#e7f4ec','#1c6b45','Approved']};
+function sopState(){ const st=polState(); return (st.policies||[]).filter(p=>String(p.node_type||'')==='sop'); }
+function sopByCode(a,b){ return String(a.code||'').localeCompare(String(b.code||''),undefined,{numeric:true}); }
+function sopChip(s){ const m=SOP_STAT[String(s||'draft').toLowerCase()]||SOP_STAT.draft; return `<span class="pl-chip" style="background:${m[0]};color:${m[1]}">${m[2]}</span>`; }
+function sopCounts(list){ const c={draft:0,review:0,approved:0}; list.forEach(p=>{ const s=String(p.status||'draft').toLowerCase(); if(c[s]===undefined) c.draft++; else c[s]++; }); return c; }
+function sopBlock(){
+  const list=sopState().slice().sort(sopByCode); const c=sopCounts(list);
+  const rows=list.map(p=>`<a class="pl-row" href="#/sop/${p.id}"><div class="cd">${esc(p.code||'no code')}</div><div><div class="tt"><bdi>${esc(p.title)}</bdi></div><div class="mt">${esc(p.department||'')}</div></div><div class="rt">${sopChip(p.status)}<span>${p.updated_at?fmt(String(p.updated_at).slice(0,10)):''}</span></div></a>`).join('');
+  const empty=`<div class="pl-card sop-empty"><div class="se-t">No SOPs yet</div><p class="se-p">When a process document is converted it lands here as a draft, so it can be read and approved one at a time. The library below is untouched until then.</p><div class="se-k">${sopChip('draft')}<span>waiting to be read</span>${sopChip('review')}<span>being reviewed</span>${sopChip('approved')}<span>signed off</span></div></div>`;
+  return `<div class="sop-sec"><div class="sop-hd"><h2>SOPs</h2><span class="sop-sub">${list.length} SOP${list.length===1?'':'s'} · ${c.draft} draft · ${c.review} in review · ${c.approved} approved</span></div>${list.length?`<div class="pl-list">${rows}</div>`:empty}</div>`;
+}
+function sopDoc(id){
+  const g=polGate(); if(g) return g;
+  const p=polById(id);
+  if(!p||String(p.node_type||'')!=='sop') return layout(polCss()+`<div class="pl-wrap">${polHead('Not found','')}<div class="pl-card"><a class="btn sec" href="#/sop">Back to SOPs</a></div></div>`);
+  const hasAr=polHasAr(p); const lang=hasAr?polLangOf(p.id):'en';
+  const body=(lang==='ar')?`<div class="pl-card"><div class="pl-body pl-rtl" dir="rtl">${polBodyDisplay(p.body_html_ar)}</div></div>`:(polHasText(p)?`<div class="pl-card"><div class="pl-body" dir="auto">${polBodyDisplay(p.body_html)}</div></div>`:`<div class="pl-card"><div class="pl-empty">This SOP has no text yet.</div></div>`);
+  const langSwitch=hasAr?`<span class="pl-lang"><button class="${lang==='en'?'on':''}" data-a="pollang" data-id="${p.id}" data-v="en">English</button><button class="${lang==='ar'?'on':''}" data-a="pollang" data-id="${p.id}" data-v="ar">عربي</button></span>`:'';
+  const titleShow=(lang==='ar'&&p.title_ar)?p.title_ar:p.title;
+  const st=String(p.status||'draft').toLowerCase();
+  const ml=(l,v)=>`<div><div class="l">${l}</div><div class="v">${v||'<span style="color:#b3c0c5">—</span>'}</div></div>`;
+  const review=`<div class="pl-card sop-review"><div class="sr-l"><b>${st==='approved'?'Approved':'Review this SOP'}</b><span>${st==='approved'?'This SOP has been read and approved.':'Read it through, then approve it or send it back to draft.'}</span></div><div class="row">${st!=='approved'?`<button class="btn" data-a="sopapprove" data-id="${p.id}">Approve</button>`:''}${st==='review'?`<button class="btn sec" data-a="sopdraft" data-id="${p.id}">Back to draft</button>`:''}${st==='draft'?`<button class="btn sec" data-a="sopreview" data-id="${p.id}">Start review</button>`:''}<a class="btn sec" href="#/sop">All SOPs</a></div></div>`;
+  return layout(polCss()+`<div class="pl-wrap">${polCrumb([{t:'SOPs',href:'#/sop'},{t:titleShow}])}
+  <div class="pl-doc"><div>
+    <div class="pl-card" style="padding-top:22px;border-top:3px solid #0f3d4c">
+      <div class="pl-hdr"><div class="row" style="gap:10px;align-items:center;flex-wrap:wrap;min-width:0">${p.code?`<span class="cd" style="font-family:ui-monospace,Menlo,monospace;font-size:12.5px;color:var(--pri)">${esc(p.code)}</span>`:''}<span class="pl-chip" style="background:#eef3f4;color:#54646d">SOP</span>${sopChip(p.status)}</div><div class="pl-hdr-r">${langSwitch}</div></div>
+      <h1 class="pl-title"><bdi>${esc(titleShow)}</bdi></h1>
+      <div class="pl-meta">${ml('Department',esc(p.department||''))}${ml('Version',esc(p.current_version||'1.0'))}${ml('Updated',p.updated_at?fmt(String(p.updated_at).slice(0,10)):'')}</div>
+    </div>
+    ${body}${review}
+  </div></div></div>`);
+}
 function polRoots(){
   const g=polGate(); if(g) return g;
-  const rootsAll=polChildren(null); const rootDocs=rootsAll.filter(p=>!polIsSection(p)); const roots=rootsAll.filter(p=>polIsSection(p)); const st=polState(); const docs=st.policies.filter(p=>!polIsSection(p)).length;
+  const rootsAll=polChildren(null); const rootDocs=rootsAll.filter(p=>!polIsSection(p)); const roots=rootsAll.filter(p=>polIsSection(p)); const st=polState(); const docs=st.policies.filter(p=>!polIsSection(p)&&String(p.node_type||'')!=='sop').length;
   const q=S.polQ||(S.polQ={q:'',kind:'',status:'',nocode:false});
   const searching=!!(q.q||q.kind||q.status||q.nocode);
   const cards=roots.map(r=>{ const s=polStats(r.id); const last=polLast(r.id);
@@ -2030,11 +2079,11 @@ function polRoots(){
   return layout(polCss()+`<div class="pl-wrap">${polHead(t('pol'),`${st.policies.length} items · ${docs} documents · ${st.policies.length-docs} sections · ${st.files.length} attached files`,(role()==='owner'?`<button class="btn sec" data-a="polexplib" title="Downloads every document and section in the library, exactly as stored, as one JSON file">Download the whole library (JSON)</button>`:'')+(canAudit()?`<a class="btn" href="#/pol/new">New document</a>`:''))}
   ${polBar()}
   ${searching?`<div class="pl-list">${results.length?results.map(p=>polDocRow(p,true)).join(''):'<div class="pl-empty">Nothing matches that.</div>'}</div>`
-   :`${polFeat(rootDocs)}<div class="pl-grid">${cards}</div>${polRootsLower()}`}
+   :`${polFeat(rootDocs)}${sopBlock()}<div class="pl-grid">${cards}</div>${polRootsLower()}`}
   </div>`);
 }
 function polRootsLower(){
-  const st=polState(); const leaves=st.policies.filter(p=>!polIsSection(p));
+  const st=polState(); const leaves=st.policies.filter(p=>!polIsSection(p)&&String(p.node_type||'')!=='sop');
   const recent=leaves.slice().sort((a,b)=>String(b.updated_at||'').localeCompare(String(a.updated_at||''))).slice(0,6);
   const nocode=leaves.filter(p=>!String(p.code||'').trim()).length;
   const notext=leaves.filter(p=>!polHasText(p)).length;
@@ -2053,7 +2102,7 @@ function polSection(id){
   if(!isAll&&!node) return layout(polCss()+`<div class="pl-wrap">${polHead('Not found','')}<div class="pl-card"><a class="btn sec" href="#/pol">Back to Policies</a></div></div>`);
   const path=isAll?[]:polPath(node.id);
   const kids=isAll?[]:polChildren(node.id).filter(polIsSection);
-  const list=isAll?polState().policies.filter(p=>!polIsSection(p)):(searching?polDesc(node.id).filter(p=>!polIsSection(p)):polChildren(node.id).filter(p=>!polIsSection(p)));
+  const list=isAll?polState().policies.filter(p=>!polIsSection(p)&&String(p.node_type||'')!=='sop'):(searching?polDesc(node.id).filter(p=>!polIsSection(p)):polChildren(node.id).filter(p=>!polIsSection(p)));
   const nat=(x,y)=>String(x||'').localeCompare(String(y||''),undefined,{numeric:true});
   const rows=polFilter(list).sort((a,b)=>((isAll||searching)?nat(a.title,b.title):0)||((+a.sort||0)-(+b.sort||0))||nat(a.title,b.title));
   const s=isAll?null:polStats(node.id);
@@ -2329,6 +2378,7 @@ document.addEventListener('click',async e=>{
     catch(er){ S.err='Export failed: '+((er&&er.message)||String(er)); render(); } }
   else if(a==='pollang'){ polSetLang(el.dataset.id, el.dataset.v); }
   else if(a==='polfear'){ polSetLang(el.dataset.id, el.dataset.v); }
+  else if(a==='sopapprove'||a==='sopdraft'||a==='sopreview'){ const sp=polById(el.dataset.id); if(!sp) return; const nst=a==='sopapprove'?'approved':a==='sopdraft'?'draft':'review'; S.busy=true; DB.sopStatus(sp,nst).then(()=>polLoad(true)).then(()=>{S.busy=false;toast('Saved');render();}).catch(er=>{S.busy=false;S.err=er.message||String(er);render();}); }
   else if(a==='polsign'){ const id=el.dataset.id; S.sigModal={id:id,field:el.dataset.f}; render(); setTimeout(polSigPadInit,0); if(!S.mySig){ DB.mySig().then(r=>{S.mySig=r;}).catch(()=>{}); } }
   else if(a==='sigclear'){ polSigPadClear(); }
   else if(a==='siguse'){ polSigPadUseSaved(); }
