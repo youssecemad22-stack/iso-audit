@@ -1931,7 +1931,8 @@ function polCss(){ return `<style>
 @media(max-width:900px){.pl-lower{grid-template-columns:1fr}}
 @media(max-width:1000px){.pl-doc{grid-template-columns:1fr}.pl-rail{position:static}.pl-row{grid-template-columns:1fr auto}.pl-row .cd{grid-column:1/-1}}
 .pl-feat{background:linear-gradient(135deg,#0f3d4c 0%,#12626f 100%);color:#fff;border-radius:18px;padding:26px 28px;margin:0 0 22px;box-shadow:0 14px 34px rgba(15,61,76,.18)}
-.pl-feat-top{display:flex;justify-content:space-between;align-items:center;gap:20px;flex-wrap:wrap}
+.pl-feat-top{display:flex;justify-content:space-between;align-items:flex-start;gap:20px;flex-wrap:nowrap}
+.pl-feat-lang{flex:0 0 auto}
 .pl-feat-eye{font-size:11.5px;letter-spacing:.14em;text-transform:uppercase;color:#8fd3cb;font-weight:600}
 .pl-feat-lang{display:inline-flex;gap:20px;align-items:flex-start}
 .pl-feat-lang button{appearance:none;border:0;background:transparent;color:#a8d4d0;font:inherit;font-size:13.5px;font-weight:600;line-height:1.25;padding:1px 0 5px;cursor:pointer;border-bottom:2px solid transparent;transition:color .14s ease,border-color .14s ease}
@@ -1945,6 +1946,9 @@ function polCss(){ return `<style>
 .pl-feat.ar .pl-feat-top{justify-content:flex-end;gap:14px}
 .pl-feat-body[dir=rtl]{text-align:right}
 .pl-feat-body[dir=rtl] .pl-feat-open{display:inline-block}
+.pl-hdr{display:flex;align-items:flex-start;justify-content:space-between;gap:14px;flex-wrap:nowrap}
+.pl-hdr-r{flex:0 0 auto;margin-left:auto}
+.pl-hdr-r .pl-lang{margin:0}
 </style>`; }
 function polHead(title,sub,right){ return `<div class="pl-head"><div><h1>${esc(title)}</h1>${sub?`<div class="pl-sub">${sub}</div>`:''}</div><div class="row">${right||''}</div></div>`; }
 function polCrumb(list){ return `<div class="pl-crumb">${list.map((x,i)=>`${i?' <span style="opacity:.5">/</span> ':''}${x.href?`<a href="${x.href}">${esc(x.t)}</a>`:`<b>${esc(x.t)}</b>`}`).join('')}</div>`; }
@@ -2164,8 +2168,7 @@ function polDoc(id){
   return layout(polCss()+`<div class="pl-wrap">${crumb}
   <div class="pl-doc"><div>
     <div class="pl-card" style="padding-top:22px;border-top:3px solid #0f3d4c">
-      <div class="row" style="gap:10px;align-items:center">${p.code?`<span class="cd" style="font-family:ui-monospace,Menlo,monospace;font-size:12.5px;color:var(--pri)">${esc(p.code)}</span>`:(polIsSection(p)?'':'<span class="pl-chip" style="background:#f4f6f7;color:#6b7c85">no code</span>')}${polIsSection(p)?'<span class="pl-chip" style="background:#f1f4f5;color:#5f737c">Section</span>':polKindChip(p.kind||'policy')}${polStatChip(p.status)}</div>
-      ${langSwitch}
+      <div class="pl-hdr"><div class="row" style="gap:10px;align-items:center;flex-wrap:wrap;min-width:0">${p.code?`<span class="cd" style="font-family:ui-monospace,Menlo,monospace;font-size:12.5px;color:var(--pri)">${esc(p.code)}</span>`:(polIsSection(p)?'':'<span class="pl-chip" style="background:#f4f6f7;color:#6b7c85">no code</span>')}${polIsSection(p)?'<span class="pl-chip" style="background:#f1f4f5;color:#5f737c">Section</span>':polKindChip(p.kind||'policy')}${polStatChip(p.status)}</div><div class="pl-hdr-r">${langSwitch}</div></div>
       <h1 class="pl-title"><bdi>${esc(titleShow)}</bdi></h1>
       <div class="pl-meta">${meta('Section',esc(p.department||''))}${meta('Owner',esc(p.owner_name||''))}${meta('Issue date',p.issue_date?fmt(p.issue_date):'')}${meta('Issue no.',esc(p.issue_no||''))}${meta('Revision date',p.revision_date?fmt(p.revision_date):'')}${meta('Revision no.',esc(p.revision_no||''))}${meta('Version',esc(p.current_version||'1.0'))}${meta('Original',p.source_url?`<a href="${esc(p.source_url)}" target="_blank" rel="noopener" style="color:#0d7a68">open</a>`:'')}</div>
       <div class="row" style="margin-top:18px">${canAudit()?`<a class="btn" href="#/pol/${p.id}/edit">Edit</a>`:''}<span class="pl-exp"><button class="btn sec" data-a="polexp" data-id="${p.id}">Export</button>${S.polExp?`<div class="pl-menu"><button data-a="polx" data-id="${p.id}" data-v="docx">Word (.docx)</button><button data-a="polx" data-id="${p.id}" data-v="pdf">PDF</button></div>`:''}</span>${parent?`<a class="btn sec" href="#/pol/s/${parent.id}">Back to ${esc(parent.title.length>28?parent.title.slice(0,26)+'…':parent.title)}</a>`:'<a class="btn sec" href="#/pol">Back to Policies</a>'}</div>
