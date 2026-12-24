@@ -127,7 +127,7 @@ if (CFG.mode === 'demo') {
   DB.verAdd=async(doc,vm,file)=>{ const data=await rd(file); store.doc_versions=store.doc_versions||[]; const r=Object.assign({id:++store.seq,document_id:doc.id,site_id:doc.site_id,uploaded_at:new Date().toISOString(),file_path:doc.site_id+'/'+file.name,file_name:file.name,file_size:file.size,mime_type:file.type,file_data:data},vm); store.doc_versions.push(r); save(); return r; };
   DB.docCreate=async(m,vm,file)=>{ store.documents=store.documents||[]; if(store.documents.find(d=>d.site_id===m.site_id&&d.code.toLowerCase()===m.code.toLowerCase())) throw new Error('This code already exists for this site'); const d=Object.assign({id:++store.seq,created_at:new Date().toISOString(),status:'draft'},m); store.documents.push(d); await DB.verAdd(d,vm,file); return d; };
   DB.polLoad=async()=>({policies:(store.policies||[]),files:(store.policy_files||[])});
-  DB.polSave=async(p,patch,note)=>{ const a=String(p.current_version||'1.0').split('.'); const vnum=((+a[0]||1)+1)+'.0'; store.policies=(store.policies||[]).map(x=>String(x.id)===String(p.id)?Object.assign({},x,patch,{current_version:vnum}):x); store.policy_versions=(store.policy_versions||[]).concat([Object.assign({},p,patch,{policy_id:p.id,version:vnum,note:note||null})]); save(); return Object.assign({},p,patch,{current_version:vnum}); };
+  DB.polSave=async(p,patch,note)=>{ const a=String(p.current_version||'1.0').split('.'); const vnum=((+a[0]||1)+1)+'.0'; const prevStatus=String(p.status||'draft').toLowerCase(); const manualStatus=(patch&&patch.status&&String(patch.status).toLowerCase()!==prevStatus)?String(patch.status):null; const nextStatus=manualStatus||(prevStatus==='published'?'review':prevStatus); store.policies=(store.policies||[]).map(x=>String(x.id)===String(p.id)?Object.assign({},x,patch,{current_version:vnum,status:nextStatus}):x); store.policy_versions=(store.policy_versions||[]).concat([Object.assign({},p,patch,{policy_id:p.id,version:vnum,note:note||null,status:nextStatus})]); save(); return Object.assign({},p,patch,{current_version:vnum,status:nextStatus}); };
   DB.polVersions=async(id)=>(store.policy_versions||[]).filter(v=>String(v.policy_id)===String(id));
   DB.polCreate=async(row)=>{ store.policies=store.policies||[]; const r=Object.assign({id:++store.seq},row); store.policies.push(r); save(); return r; };
   DB.fileOpen=async(v)=>{ const w=window.open(); if(w){ w.document.write('<iframe src="'+v.file_data+'" style="border:0;width:100%;height:100%"></iframe>'); } };
@@ -203,7 +203,10 @@ if (CFG.mode === 'demo') {
     if(file&&vm){ try{ await DB.verAdd(d,vm,file); }catch(e){ d.file_error=(e&&e.message)||String(e); } } return d; };
   DB.polLoad=async()=>{ const [p,f]=await Promise.all([api('/rest/v1/policies?select=*&order=sort.asc,id.asc&limit=2000'),api('/rest/v1/policy_files?select=*&order=id.asc&limit=2000')]); return {policies:p||[],files:f||[]}; };
   DB.polSave=async(p,patch,note)=>{ const a=String(p.current_version||'1.0').split('.'); const vnum=((+a[0]||1)+1)+'.0';
-    const next=Object.assign({},patch,{current_version:vnum,updated_at:new Date().toISOString()});
+    const prevStatus=String(p.status||'draft').toLowerCase();
+    const manualStatus=(patch&&patch.status&&String(patch.status).toLowerCase()!==prevStatus)?String(patch.status):null;
+    const nextStatus=manualStatus||(prevStatus==='published'?'review':prevStatus);
+    const next=Object.assign({},patch,{current_version:vnum,updated_at:new Date().toISOString(),status:nextStatus});
     await api('/rest/v1/policies?id=eq.'+p.id,{method:'PATCH',headers:{Prefer:'return=representation'},body:JSON.stringify(next)});
     await api('/rest/v1/policy_versions',{method:'POST',headers:{Prefer:'return=representation'},body:JSON.stringify([Object.assign({},next,{policy_id:p.id,version:vnum,note:note||null,saved_by:(S.profile&&S.profile.full_name)||'',saved_at:new Date().toISOString()})])});
     return Object.assign({},p,next); };
