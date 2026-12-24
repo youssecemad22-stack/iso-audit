@@ -1940,6 +1940,8 @@ function polCss(){ return `<style>
 .pl-feat-meta{margin-top:13px;font-size:12px;color:#8fc4c1;font-family:ui-monospace,Menlo,monospace}
 .pl-feat-open{margin-top:16px;display:inline-block;background:#fff;color:#0f3d4c;font-weight:600;padding:10px 20px;border-radius:11px;font-size:13.5px;text-decoration:none}
 .pl-feat-open:hover{background:#eaf5f4}
+.pl-feat-body[dir=rtl]{text-align:right}
+.pl-feat-body[dir=rtl] .pl-feat-open{display:inline-block}
 </style>`; }
 function polHead(title,sub,right){ return `<div class="pl-head"><div><h1>${esc(title)}</h1>${sub?`<div class="pl-sub">${sub}</div>`:''}</div><div class="row">${right||''}</div></div>`; }
 function polCrumb(list){ return `<div class="pl-crumb">${list.map((x,i)=>`${i?' <span style="opacity:.5">/</span> ':''}${x.href?`<a href="${x.href}">${esc(x.t)}</a>`:`<b>${esc(x.t)}</b>`}`).join('')}</div>`; }
@@ -1985,17 +1987,29 @@ function polExportLibrary(){
   polSaveBlob(new Blob([JSON.stringify(out,null,1)],{type:'application/json'}),'raya-policy-library-'+stamp+'.json');
   toast('Library exported: '+out.length+' rows');
 }
+function polFeatArDate(v){
+  const M=['يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'];
+  const d=String(v||'').slice(0,10).split('-'); if(d.length!==3) return '';
+  const m=parseInt(d[1],10); if(!m||m<1||m>12) return '';
+  return parseInt(d[2],10)+' '+M[m-1]+' '+d[0];
+}
 function polFeat(docs){
   if(!docs||!docs.length) return '';
   return docs.map(function(p){
     const ar=polHasAr(p)&&polLangOf(p.id)==='ar';
     const t=(ar&&p.title_ar)?p.title_ar:p.title;
     const sw=polHasAr(p)?`<span class="pl-feat-lang"><button class="${ar?'':'on'}" data-a="polfear" data-id="${p.id}" data-v="en">English</button><button class="${ar?'on':''}" data-a="polfear" data-id="${p.id}" data-v="ar">عربي</button></span>`:'';
-    return `<div class="pl-feat"><div class="pl-feat-top"><div class="pl-feat-eye">Company policy</div>${sw}</div>
+    const eye=ar?'سياسة الشركة':'Company policy';
+    const sub=ar?'الوثيقة الوحيدة التي تحكم كل سياسة وإجراء وتعليمة عمل في هذه المكتبة.':'The one document that governs every policy, procedure and work instruction in this library.';
+    const btn=ar?'افتح السياسة ←':'Open the policy →';
+    const meta=ar?`${esc(p.code||'')} · الإصدار ${esc(p.current_version||'1.0')}${p.updated_at?' · محدَّث '+polFeatArDate(p.updated_at):''}`
+                 :`${esc(p.code||'')}${p.current_version?' · Version '+esc(p.current_version):''}${p.updated_at?' · Updated '+fmt(String(p.updated_at).slice(0,10)):''}`;
+    return `<div class="pl-feat"><div class="pl-feat-top"><div class="pl-feat-eye">${eye}</div>${sw}</div>
+      <div class="pl-feat-body"${ar?' dir="rtl"':''}>
       <h2 class="pl-feat-title"><bdi>${esc(t)}</bdi></h2>
-      <p class="pl-feat-sub">The one document that governs every policy, procedure and work instruction in this library.</p>
-      <div class="pl-feat-meta">${esc(p.code||'')}${p.current_version?' · Version '+esc(p.current_version):''}${p.updated_at?' · Updated '+fmt(String(p.updated_at).slice(0,10)):''}</div>
-      <a class="pl-feat-open" href="#/pol/${p.id}">Open the policy →</a></div>`;
+      <p class="pl-feat-sub">${sub}</p>
+      <div class="pl-feat-meta">${meta}</div>
+      <a class="pl-feat-open" href="#/pol/${p.id}">${btn}</a></div></div>`;
   }).join('');
 }
 function polRoots(){
