@@ -2063,10 +2063,38 @@ function sopCss(){ return `<style>.sop-wrap{--sop:#3b3a7a}
 .sop-review .sr-l b{font-size:14px}
 .sop-review .sr-l span{font-size:13px;color:#54646d}
 .sop-review .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.sop-ctl{padding-top:20px;border-top:3px solid #3b3a7a}
+.sc-eye{font-size:11.5px;letter-spacing:.14em;text-transform:uppercase;color:#3b3a7a;font-weight:600}
+.sc-title{margin:10px 0 16px;font-size:24px;font-weight:600;letter-spacing:-.01em}
+.sc-tbl{width:100%;border-collapse:collapse;font-size:13px}
+.sc-tbl th,.sc-tbl td{border:1px solid #d9dcef;padding:9px 12px;text-align:left;vertical-align:top}
+.sc-tbl th{background:#f3f4fb;color:#3b3a7a;font-weight:600;width:190px;white-space:nowrap}
+.sc-foot{display:flex;align-items:center;gap:12px;margin-top:14px;flex-wrap:wrap}
+.sc-v{font-size:12.5px;color:var(--mut)}
 </style>`; }
 function sopCrumb(list){ return `<div class="pl-crumb">${list.map((x,i)=>`${i?' <span style="opacity:.5">/</span> ':''}${x.href?`<a href="${x.href}">${esc(x.t)}</a>`:`<b>${esc(x.t)}</b>`}`).join('')}</div>`; }
-function sopDeptKey(p){ return String(p.department||'Unassigned'); }
+const SOP_DEPT_MAP={'Operations Process':'Operations','Parking Process':'Operations','Security':'Security','Health, Safety & Environment':'HSE','General Process':''};
+const SOP_CODE_DEPT={'GL-PR-01':'Projects and RDD','GL-PR-02':'Procurement','GL-PR-03':'Leasing','GL-PR-04':'HSE','GL-PR-05':'Procurement'};
+const SOP_DEPTS=['Operations','Security','HSE','Projects and RDD','Procurement','Leasing','Finance','Marketing','HR','IT','Compliance and Document Control','Business Development','Edge Innovation Center'];
+function sopDeptOf(p){ return sopDeptKey(p); }
+function sopDeptKey(p){
+  const c=String((p&&p.code)||''); if(SOP_CODE_DEPT[c]) return SOP_CODE_DEPT[c];
+  const d=String((p&&p.department)||''); const m=SOP_DEPT_MAP[d];
+  if(m!==undefined) return m||(d||'Unassigned');
+  return d||'Unassigned';
+}
 function sopApproved(p){ return String(p.status||'').toLowerCase()==='approved'; }
+function sopExportLibrary(){
+  const rows=sopState().slice().sort(sopByCode).map(function(p){ return {
+    code:p.code||null, title:p.title||null, doc_title:p.doc_title||null, process:p.process||null,
+    department:sopDeptKey(p), status:p.status||null, current_version:p.current_version||null,
+    issue_no:p.issue_no||null, issue_date:p.issue_date||null, revision_no:p.revision_no||null, revision_date:p.revision_date||null,
+    body_html:p.body_html||null, body_text:p.body_text||null, updated_at:p.updated_at||null }; });
+  const d=new Date();
+  const stamp=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+  polSaveBlob(new Blob([JSON.stringify(rows,null,1)],{type:'application/json'}),'raya-sops-'+stamp+'.json');
+  toast('SOPs exported: '+rows.length+' rows');
+}
 function sopRoots(){
   const g=polGate(); if(g) return g;
   const list=sopState(); const by={};
@@ -2075,11 +2103,10 @@ function sopRoots(){
   const ap=list.filter(sopApproved).length;
   const cards=depts.map(d=>{ const arr=by[d]; const a=arr.filter(sopApproved).length; const pct=Math.round(a*100/arr.length);
     return `<a class="sop-dept" href="#/sop/d/${encodeURIComponent(d)}"><div class="nm">${esc(d)}</div><div class="mt"><span><b>${arr.length}</b> SOP${arr.length===1?'':'s'}</span><span><b>${a}</b> approved</span></div><div class="sop-bar"><i style="width:${pct}%"></i></div></a>`; }).join('');
-  const known=['Operations','Security','Health Safety and Environment','Projects and RDD','Procurement','Leasing','Finance','Marketing','HR','IT','Compliance and Document Control','Business Development','Edge Innovation Center'];
-  const rest=known.filter(k=>!depts.includes(k));
+  const rest=SOP_DEPTS.filter(k=>!depts.includes(k));
   const empty=`<div class="sop-card sop-empty"><div class="se-t">No SOPs yet</div><p class="se-p">Each process document is converted into an SOP and lands here as a draft, so it can be read and approved one at a time. Departments appear as their SOPs arrive.</p><div class="se-k">${sopChip('draft')}<span>waiting to be read</span>${sopChip('review')}<span>being reviewed</span>${sopChip('approved')}<span>signed off</span></div></div>`;
   return layout(polCss()+sopCss()+`<div class="pl-wrap sop-wrap">
-  <div class="sop-head"><div><h1>SOPs</h1><div class="s">${list.length} SOP${list.length===1?'':'s'} · ${ap} approved · ${depts.length} department${depts.length===1?'':'s'}</div></div></div>
+  <div class="sop-head"><div><h1>SOPs</h1><div class="s">${list.length} SOP${list.length===1?'':'s'} · ${ap} approved · ${depts.length} department${depts.length===1?'':'s'}</div></div><button class="btn sec" data-a="sopexplib" title="Downloads every SOP exactly as stored, as one JSON file">Download the SOPs (JSON)</button></div>
   ${list.length?`<div class="sop-grid">${cards}</div>`:empty}
   ${rest.length?`<div class="sop-quiet">Waiting for their SOPs: ${rest.map(esc).join(' · ')}</div>`:''}
   </div>`);
@@ -2108,10 +2135,20 @@ function sopDoc(id){
   const review=`<div class="pl-card sop-review"><div class="sr-l"><b>${st==='approved'?'Approved':'Review this SOP'}</b><span>${st==='approved'?'This SOP has been read and approved.':'Read it through, then approve it or send it back to draft.'}</span></div><div class="row">${st!=='approved'?`<button class="btn" data-a="sopapprove" data-id="${p.id}">Approve</button>`:''}${st==='review'?`<button class="btn sec" data-a="sopdraft" data-id="${p.id}">Back to draft</button>`:''}${st==='draft'?`<button class="btn sec" data-a="sopreview" data-id="${p.id}">Start review</button>`:''}<a class="btn sec" href="#/sop">All SOPs</a></div></div>`;
   return layout(polCss()+sopCss()+`<div class="pl-wrap sop-wrap">${sopCrumb([{t:'SOPs',href:'#/sop'},{t:sopDeptKey(p),href:'#/sop/d/'+encodeURIComponent(sopDeptKey(p))},{t:titleShow}])}
   <div class="pl-doc"><div>
-    <div class="pl-card" style="padding-top:22px;border-top:3px solid #3b3a7a">
-      <div class="pl-hdr"><div class="row" style="gap:10px;align-items:center;flex-wrap:wrap;min-width:0">${p.code?`<span class="cd" style="font-family:ui-monospace,Menlo,monospace;font-size:12.5px;color:var(--pri)">${esc(p.code)}</span>`:''}<span class="pl-chip" style="background:#eef3f4;color:#54646d">SOP</span>${sopChip(p.status)}</div><div class="pl-hdr-r">${langSwitch}</div></div>
-      <h1 class="pl-title"><bdi>${esc(titleShow)}</bdi></h1>
-      <div class="pl-meta">${ml('Department',esc(p.department||''))}${ml('Version',esc(p.current_version||'1.0'))}${ml('Updated',p.updated_at?fmt(String(p.updated_at).slice(0,10)):'')}</div>
+    <div class="pl-card sop-ctl">
+      <div class="pl-hdr"><div class="sc-eye">Standard Operating Procedure</div><div class="pl-hdr-r">${langSwitch}</div></div>
+      <h1 class="sc-title"><bdi>${esc(p.doc_title||p.title||'')}</bdi></h1>
+      <table class="sc-tbl"><tbody>
+        <tr><th>Document code</th><td>${esc(p.code||'')}</td></tr>
+        <tr><th>Document title</th><td>${esc(p.doc_title||p.title||'')}</td></tr>
+        <tr><th>Owner department</th><td>${esc(sopDeptOf(p))}</td></tr>
+        <tr><th>Process</th><td>${p.process?esc(p.process):'<span style="color:#b3c0c5">—</span>'}</td></tr>
+        <tr><th>Issue No</th><td>${esc(p.issue_no||'—')}</td></tr>
+        <tr><th>Issue date</th><td>${p.issue_date?fmt(p.issue_date):'—'}</td></tr>
+        <tr><th>Revision No</th><td>${esc(p.revision_no||'—')}</td></tr>
+        <tr><th>Revision date</th><td>${p.revision_date?fmt(p.revision_date):'—'}</td></tr>
+      </tbody></table>
+      <div class="sc-foot">${sopChip(p.status)}<span class="sc-v">Version ${esc(p.current_version||'1.0')}</span><span class="pl-exp" style="margin-left:auto"><button class="btn sec" data-a="polexp" data-id="${p.id}">Export</button>${S.polExp?`<div class="pl-menu"><button data-a="polx" data-id="${p.id}" data-v="docx">Word (.docx)</button><button data-a="polx" data-id="${p.id}" data-v="pdf">PDF</button></div>`:''}</span></div>
     </div>
     ${body}${review}
   </div></div></div>`);
@@ -2426,6 +2463,7 @@ document.addEventListener('click',async e=>{
     catch(er){ S.err='Export failed: '+((er&&er.message)||String(er)); render(); } }
   else if(a==='pollang'){ polSetLang(el.dataset.id, el.dataset.v); }
   else if(a==='polfear'){ polSetLang(el.dataset.id, el.dataset.v); }
+  else if(a==='sopexplib'){ sopExportLibrary(); }
   else if(a==='sopapprove'||a==='sopdraft'||a==='sopreview'){ const sp=polById(el.dataset.id); if(!sp) return; const nst=a==='sopapprove'?'approved':a==='sopdraft'?'draft':'review'; S.busy=true; DB.sopStatus(sp,nst).then(()=>polLoad(true)).then(()=>{S.busy=false;toast('Saved');render();}).catch(er=>{S.busy=false;S.err=er.message||String(er);render();}); }
   else if(a==='polsign'){ const id=el.dataset.id; S.sigModal={id:id,field:el.dataset.f}; render(); setTimeout(polSigPadInit,0); if(!S.mySig){ DB.mySig().then(r=>{S.mySig=r;}).catch(()=>{}); } }
   else if(a==='sigclear'){ polSigPadClear(); }
