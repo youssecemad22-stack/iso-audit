@@ -1940,6 +1940,7 @@ function polCss(){ return `<style>
 .pl-feat-meta{margin-top:13px;font-size:12px;color:#8fc4c1;font-family:ui-monospace,Menlo,monospace}
 .pl-feat-open{margin-top:16px;display:inline-block;background:#fff;color:#0f3d4c;font-weight:600;padding:10px 20px;border-radius:11px;font-size:13.5px;text-decoration:none}
 .pl-feat-open:hover{background:#eaf5f4}
+.pl-feat.ar .pl-feat-top{justify-content:flex-end;gap:14px}
 .pl-feat-body[dir=rtl]{text-align:right}
 .pl-feat-body[dir=rtl] .pl-feat-open{display:inline-block}
 </style>`; }
@@ -2004,7 +2005,7 @@ function polFeat(docs){
     const btn=ar?'افتح السياسة ←':'Open the policy →';
     const meta=ar?`${esc(p.code||'')} · الإصدار ${esc(p.current_version||'1.0')}${p.updated_at?' · محدَّث '+polFeatArDate(p.updated_at):''}`
                  :`${esc(p.code||'')}${p.current_version?' · Version '+esc(p.current_version):''}${p.updated_at?' · Updated '+fmt(String(p.updated_at).slice(0,10)):''}`;
-    return `<div class="pl-feat"><div class="pl-feat-top"><div class="pl-feat-eye">${eye}</div>${sw}</div>
+    return `<div class="pl-feat${ar?' ar':''}"><div class="pl-feat-top"><div class="pl-feat-eye">${eye}</div>${sw}</div>
       <div class="pl-feat-body"${ar?' dir="rtl"':''}>
       <h2 class="pl-feat-title"><bdi>${esc(t)}</bdi></h2>
       <p class="pl-feat-sub">${sub}</p>
