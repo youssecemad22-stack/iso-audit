@@ -1929,6 +1929,17 @@ function polCss(){ return `<style>
 .pl-lower{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(0,1fr);gap:18px;align-items:start}
 @media(max-width:900px){.pl-lower{grid-template-columns:1fr}}
 @media(max-width:1000px){.pl-doc{grid-template-columns:1fr}.pl-rail{position:static}.pl-row{grid-template-columns:1fr auto}.pl-row .cd{grid-column:1/-1}}
+.pl-feat{background:linear-gradient(135deg,#0f3d4c 0%,#12626f 100%);color:#fff;border-radius:18px;padding:26px 28px;margin:0 0 22px;box-shadow:0 14px 34px rgba(15,61,76,.18)}
+.pl-feat-top{display:flex;justify-content:space-between;align-items:center;gap:20px;flex-wrap:wrap}
+.pl-feat-eye{font-size:11.5px;letter-spacing:.14em;text-transform:uppercase;color:#8fd3cb;font-weight:600}
+.pl-feat-lang{display:inline-flex;background:rgba(255,255,255,.13);border:1px solid rgba(255,255,255,.22);border-radius:11px;padding:3px;gap:3px}
+.pl-feat-lang button{appearance:none;border:0;background:transparent;color:#d7ecea;font:inherit;font-size:13.5px;font-weight:600;padding:7px 16px;border-radius:8px;cursor:pointer;min-width:84px}
+.pl-feat-lang button.on{background:#fff;color:#0f3d4c;box-shadow:0 2px 6px rgba(0,0,0,.12)}
+.pl-feat-title{margin:10px 0 0;font-size:28px;font-weight:600;letter-spacing:-.01em;color:#fff;line-height:1.15}
+.pl-feat-sub{margin:9px 0 0;font-size:13.5px;color:#c8e2e0;max-width:600px;line-height:1.5}
+.pl-feat-meta{margin-top:13px;font-size:12px;color:#8fc4c1;font-family:ui-monospace,Menlo,monospace}
+.pl-feat-open{margin-top:16px;display:inline-block;background:#fff;color:#0f3d4c;font-weight:600;padding:10px 20px;border-radius:11px;font-size:13.5px;text-decoration:none}
+.pl-feat-open:hover{background:#eaf5f4}
 </style>`; }
 function polHead(title,sub,right){ return `<div class="pl-head"><div><h1>${esc(title)}</h1>${sub?`<div class="pl-sub">${sub}</div>`:''}</div><div class="row">${right||''}</div></div>`; }
 function polCrumb(list){ return `<div class="pl-crumb">${list.map((x,i)=>`${i?' <span style="opacity:.5">/</span> ':''}${x.href?`<a href="${x.href}">${esc(x.t)}</a>`:`<b>${esc(x.t)}</b>`}`).join('')}</div>`; }
@@ -1974,9 +1985,22 @@ function polExportLibrary(){
   polSaveBlob(new Blob([JSON.stringify(out,null,1)],{type:'application/json'}),'raya-policy-library-'+stamp+'.json');
   toast('Library exported: '+out.length+' rows');
 }
+function polFeat(docs){
+  if(!docs||!docs.length) return '';
+  return docs.map(function(p){
+    const ar=polHasAr(p)&&polLangOf(p.id)==='ar';
+    const t=(ar&&p.title_ar)?p.title_ar:p.title;
+    const sw=polHasAr(p)?`<span class="pl-feat-lang"><button class="${ar?'':'on'}" data-a="polfear" data-id="${p.id}" data-v="en">English</button><button class="${ar?'on':''}" data-a="polfear" data-id="${p.id}" data-v="ar">عربي</button></span>`:'';
+    return `<div class="pl-feat"><div class="pl-feat-top"><div class="pl-feat-eye">Company policy</div>${sw}</div>
+      <h2 class="pl-feat-title"><bdi>${esc(t)}</bdi></h2>
+      <p class="pl-feat-sub">The one document that governs every policy, procedure and work instruction in this library.</p>
+      <div class="pl-feat-meta">${esc(p.code||'')}${p.current_version?' · Version '+esc(p.current_version):''}${p.updated_at?' · Updated '+fmt(String(p.updated_at).slice(0,10)):''}</div>
+      <a class="pl-feat-open" href="#/pol/${p.id}">Open the policy →</a></div>`;
+  }).join('');
+}
 function polRoots(){
   const g=polGate(); if(g) return g;
-  const roots=polChildren(null); const st=polState(); const docs=st.policies.filter(p=>!polIsSection(p)).length;
+  const rootsAll=polChildren(null); const rootDocs=rootsAll.filter(p=>!polIsSection(p)); const roots=rootsAll.filter(p=>polIsSection(p)); const st=polState(); const docs=st.policies.filter(p=>!polIsSection(p)).length;
   const q=S.polQ||(S.polQ={q:'',kind:'',status:'',nocode:false});
   const searching=!!(q.q||q.kind||q.status||q.nocode);
   const cards=roots.map(r=>{ const s=polStats(r.id); const last=polLast(r.id);
@@ -1985,7 +2009,7 @@ function polRoots(){
   return layout(polCss()+`<div class="pl-wrap">${polHead(t('pol'),`${st.policies.length} items · ${docs} documents · ${st.policies.length-docs} sections · ${st.files.length} attached files`,(role()==='owner'?`<button class="btn sec" data-a="polexplib" title="Downloads every document and section in the library, exactly as stored, as one JSON file">Download the whole library (JSON)</button>`:'')+(canAudit()?`<a class="btn" href="#/pol/new">New document</a>`:''))}
   ${polBar()}
   ${searching?`<div class="pl-list">${results.length?results.map(p=>polDocRow(p,true)).join(''):'<div class="pl-empty">Nothing matches that.</div>'}</div>`
-   :`<div class="pl-grid">${cards}</div>${polRootsLower()}`}
+   :`${polFeat(rootDocs)}<div class="pl-grid">${cards}</div>${polRootsLower()}`}
   </div>`);
 }
 function polRootsLower(){
@@ -2284,6 +2308,7 @@ document.addEventListener('click',async e=>{
     try{ if(el.dataset.v==='docx') polExportDocx(p); else polExportPdf(p); }
     catch(er){ S.err='Export failed: '+((er&&er.message)||String(er)); render(); } }
   else if(a==='pollang'){ polSetLang(el.dataset.id, el.dataset.v); }
+  else if(a==='polfear'){ polSetLang(el.dataset.id, el.dataset.v); }
   else if(a==='polsign'){ const id=el.dataset.id; S.sigModal={id:id,field:el.dataset.f}; render(); setTimeout(polSigPadInit,0); if(!S.mySig){ DB.mySig().then(r=>{S.mySig=r;}).catch(()=>{}); } }
   else if(a==='sigclear'){ polSigPadClear(); }
   else if(a==='siguse'){ polSigPadUseSaved(); }
