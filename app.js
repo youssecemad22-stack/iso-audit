@@ -17,7 +17,7 @@ const monthKey = iso => iso.slice(0,7);
 
 /* ---------------- translations ---------------- */
 const T = {
-ar:{app:'نظام الأوديت',dash:'لوحة المتابعة',audits:'الأوديتات',cars:'الـ CAR',nc:'قايمة الـ NC',docs:'المستندات',pol:'Policies',admin:'الإدارة',logout:'خروج',login:'دخول',signup:'حساب جديد',email:'الايميل',password:'الباسورد',fullname:'الاسم',
+ar:{app:'نظام الأوديت',dash:'لوحة المتابعة',audits:'الأوديتات',cars:'الـ CAR',nc:'قايمة الـ NC',docs:'المستندات',pol:'Policies',sop:'SOPs',admin:'الإدارة',logout:'خروج',login:'دخول',signup:'حساب جديد',email:'الايميل',password:'الباسورد',fullname:'الاسم',
  loginSub:'سجل دخولك لمتابعة الأوديت',haveAcc:'عندي حساب',noAcc:'مفيش حساب؟ اعمل واحد',pendingT:'حسابك مستني الموافقة',pendingP:'مدير النظام لازم يحدد صلاحياتك (القسم والمكان). كلمه وهيفتحلك.',
  site:'المكان',dept:'القسم',allSites:'كل الأماكن',allDeps:'كل الأقسام',from:'من شهر',to:'إلى شهر',
  kAudits:'أوديتات',kPoints:'نقاط تم فحصها',kConf:'نسبة المطابقة',kNC:'عدم مطابقة',kOpen:'CAR مفتوحة',report:'تقرير الـCEO',plan:'Audit Plan',kOver:'CAR متأخرة',kMajor:'Major مفتوحة',
@@ -35,7 +35,7 @@ ar:{app:'نظام الأوديت',dash:'لوحة المتابعة',audits:'ال�
  ctx:'لكل مكان',all:'الكل',demo:'نسخة تجريبية: البيانات على المتصفح بس. بدّل الدور:',view:'فتح',actionsC:'إجراءات',
  roleHelp:'مدير النظام يشوف كل الأماكن. مدير المكان يشوف مكانه بس. مدير القسم يشوف قسمه في مكانه بس.',
  count:'العدد',carsOpenSite:'مفتوحة',lastAudit:'آخر أوديت',reqSite:'اختار المكان والقسم',dueSoon:'قريب'},
-en:{app:'Audit System',dash:'Dashboard',audits:'Audits',cars:'CARs',nc:'NC list',admin:'Admin',docs:'Documents',pol:'Policies',logout:'Sign out',login:'Sign in',signup:'Create account',email:'Email',password:'Password',fullname:'Full name',
+en:{app:'Audit System',dash:'Dashboard',audits:'Audits',cars:'CARs',nc:'NC list',admin:'Admin',docs:'Documents',pol:'Policies',sop:'SOPs',logout:'Sign out',login:'Sign in',signup:'Create account',email:'Email',password:'Password',fullname:'Full name',
  loginSub:'Sign in to follow your audits',haveAcc:'I have an account',noAcc:'No account? Create one',pendingT:'Your account is waiting for approval',pendingP:'The system owner must assign your access (department and site). Ask them to open it.',
  site:'Site',dept:'Department',allSites:'All sites',allDeps:'All departments',from:'From month',to:'To month',
  report:'CEO report',plan:'Audit Plan',kAudits:'Audits',kPoints:'Points checked',kConf:'Conformity',kNC:'Nonconformities',kOpen:'Open CARs',kOver:'Overdue CARs',kMajor:'Open Majors',
@@ -284,7 +284,7 @@ const pct=(a,b)=>b?Math.round(a*100/b):null;
 
 /* ---------------- views ---------------- */
 function layout(inner){
-  const links=[['#/dash','dash'],['#/audits','audits'],['#/reports','reports'],['#/plan','plan'],['#/cars','cars'],['#/nc','nc'],...(DOCS_ON?[['#/docs','docs']]:[]),['#/pol','pol'],/* CEO report hidden for now: ['#/ceo','report'] */]; if(role()==='owner') links.push(['#/admin','admin']);
+  const links=[['#/dash','dash'],['#/audits','audits'],['#/reports','reports'],['#/plan','plan'],['#/cars','cars'],['#/nc','nc'],...(DOCS_ON?[['#/docs','docs']]:[]),['#/pol','pol'],['#/sop','sop'],/* CEO report hidden for now: ['#/ceo','report'] */]; if(role()==='owner') links.push(['#/admin','admin']);
   const cur=S.route.split('/')[1]||'dash';
   const demo = CFG.mode==='demo' ? `<div class="demo-bar">${t('demo')} <select id="demoRole">${DB.demoProfiles().map(p=>`<option value="${p.id}" ${p.id===S.user.id?'selected':''}>${esc(p.full_name)} (${esc(p.role)})</option>`).join('')}</select></div>`:'';
   return demo+`<style>
@@ -1680,7 +1680,7 @@ function view(){
     case 'car': return carView(b);
     case 'docs': if(S.docs==null){ loadDocs().then(r=>{render();}).catch(e=>{S.docs={docs:[],vers:[]};S.docFolders=S.docFolders||[];S.err=e.message;render();}); return layout(`<h1>${t('docs')}</h1><div class="empty">…</div>`); } return b?docDetail(+b):docsView();
     case 'pol': { const P=S.route.split('/'); if(!b) return polRoots(); if(b==='s') return polSection(c); if(b==='new') return polNewPage(); if(P[3]==='v') return polVersionPage(b,P[4]); if(c==='edit') return polEditPage(b); return polDoc(b); }
-    case 'sop': return b?sopDoc(b):(function(){ location.hash='#/pol'; return layout(''); })();
+    case 'sop': return b?(b==='d'?sopDept(c):sopDoc(b)):sopRoots();
     case 'nc': return ncView();
     case 'ceo': return ceoView();
     case 'doc': if(b==='master'){ if(S.docs==null){ loadDocs().then(r=>{render();}).catch(e=>{S.docs={docs:[],vers:[]};S.docFolders=S.docFolders||[];render();}); return layout(`<div class="empty">…</div>`); } return docMaster(decodeURIComponent(c||'')); } return b==='car'?docCar(c):b==='audit'?docAudit(c):docNc(+c);
@@ -2041,11 +2041,59 @@ function sopState(){ const st=polState(); return (st.policies||[]).filter(p=>Str
 function sopByCode(a,b){ return String(a.code||'').localeCompare(String(b.code||''),undefined,{numeric:true}); }
 function sopChip(s){ const m=SOP_STAT[String(s||'draft').toLowerCase()]||SOP_STAT.draft; return `<span class="pl-chip" style="background:${m[0]};color:${m[1]}">${m[2]}</span>`; }
 function sopCounts(list){ const c={draft:0,review:0,approved:0}; list.forEach(p=>{ const s=String(p.status||'draft').toLowerCase(); if(c[s]===undefined) c.draft++; else c[s]++; }); return c; }
-function sopBlock(){
-  const list=sopState().slice().sort(sopByCode); const c=sopCounts(list);
-  const rows=list.map(p=>`<a class="pl-row" href="#/sop/${p.id}"><div class="cd">${esc(p.code||'no code')}</div><div><div class="tt"><bdi>${esc(p.title)}</bdi></div><div class="mt">${esc(p.department||'')}</div></div><div class="rt">${sopChip(p.status)}<span>${p.updated_at?fmt(String(p.updated_at).slice(0,10)):''}</span></div></a>`).join('');
-  const empty=`<div class="pl-card sop-empty"><div class="se-t">No SOPs yet</div><p class="se-p">When a process document is converted it lands here as a draft, so it can be read and approved one at a time. The library below is untouched until then.</p><div class="se-k">${sopChip('draft')}<span>waiting to be read</span>${sopChip('review')}<span>being reviewed</span>${sopChip('approved')}<span>signed off</span></div></div>`;
-  return `<div class="sop-sec"><div class="sop-hd"><h2>SOPs</h2><span class="sop-sub">${list.length} SOP${list.length===1?'':'s'} · ${c.draft} draft · ${c.review} in review · ${c.approved} approved</span></div>${list.length?`<div class="pl-list">${rows}</div>`:empty}</div>`;
+function sopCss(){ return `<style>.sop-wrap{--sop:#3b3a7a}
+.sop-head{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;margin:2px 0 18px;flex-wrap:wrap}
+.sop-head h1{margin:0;font-size:26px;font-weight:600;letter-spacing:-.01em;color:#3b3a7a}
+.sop-head .s{font-size:12.5px;color:var(--mut);margin-top:4px}
+.sop-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:14px}
+.sop-dept{display:block;background:#fff;border:1px solid #d9dcef;border-top:3px solid #3b3a7a;border-radius:16px;padding:20px;text-decoration:none;color:var(--ink);transition:box-shadow .16s ease,transform .16s ease}
+.sop-dept:hover{box-shadow:0 10px 26px rgba(59,58,122,.13);transform:translateY(-1px)}
+.sop-dept .nm{font-size:16.5px;font-weight:600;line-height:1.3}
+.sop-dept .mt{margin-top:10px;display:flex;gap:14px;font-size:12.5px;color:var(--mut);flex-wrap:wrap}
+.sop-dept .mt b{color:#3b3a7a;font-weight:600}
+.sop-bar{height:4px;border-radius:2px;background:#eef0fa;margin-top:14px;overflow:hidden}
+.sop-bar i{display:block;height:100%;background:#3b3a7a}
+.sop-quiet{margin-top:20px;font-size:12.5px;color:var(--mut);line-height:1.6}
+.sop-card{background:#fff;border:1px solid #d9dcef;border-radius:16px;padding:22px 24px}
+.sop-empty .se-t{font-size:15px;font-weight:600}
+.sop-empty .se-p{margin:8px 0 0;font-size:13.5px;color:#54646d;max-width:640px;line-height:1.55}
+.sop-empty .se-k{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:14px;font-size:12px;color:var(--mut)}
+.sop-review{display:flex;align-items:center;justify-content:space-between;gap:18px;margin-top:16px;flex-wrap:wrap}
+.sop-review .sr-l{display:flex;flex-direction:column;gap:3px}
+.sop-review .sr-l b{font-size:14px}
+.sop-review .sr-l span{font-size:13px;color:#54646d}
+.sop-review .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+</style>`; }
+function sopCrumb(list){ return `<div class="pl-crumb">${list.map((x,i)=>`${i?' <span style="opacity:.5">/</span> ':''}${x.href?`<a href="${x.href}">${esc(x.t)}</a>`:`<b>${esc(x.t)}</b>`}`).join('')}</div>`; }
+function sopDeptKey(p){ return String(p.department||'Unassigned'); }
+function sopApproved(p){ return String(p.status||'').toLowerCase()==='approved'; }
+function sopRoots(){
+  const g=polGate(); if(g) return g;
+  const list=sopState(); const by={};
+  list.forEach(p=>{ const d=sopDeptKey(p); (by[d]=by[d]||[]).push(p); });
+  const depts=Object.keys(by).sort();
+  const ap=list.filter(sopApproved).length;
+  const cards=depts.map(d=>{ const arr=by[d]; const a=arr.filter(sopApproved).length; const pct=Math.round(a*100/arr.length);
+    return `<a class="sop-dept" href="#/sop/d/${encodeURIComponent(d)}"><div class="nm">${esc(d)}</div><div class="mt"><span><b>${arr.length}</b> SOP${arr.length===1?'':'s'}</span><span><b>${a}</b> approved</span></div><div class="sop-bar"><i style="width:${pct}%"></i></div></a>`; }).join('');
+  const known=['Operations','Security','Health Safety and Environment','Projects and RDD','Procurement','Leasing','Finance','Marketing','HR','IT','Compliance and Document Control','Business Development','Edge Innovation Center'];
+  const rest=known.filter(k=>!depts.includes(k));
+  const empty=`<div class="sop-card sop-empty"><div class="se-t">No SOPs yet</div><p class="se-p">Each process document is converted into an SOP and lands here as a draft, so it can be read and approved one at a time. Departments appear as their SOPs arrive.</p><div class="se-k">${sopChip('draft')}<span>waiting to be read</span>${sopChip('review')}<span>being reviewed</span>${sopChip('approved')}<span>signed off</span></div></div>`;
+  return layout(polCss()+sopCss()+`<div class="pl-wrap sop-wrap">
+  <div class="sop-head"><div><h1>SOPs</h1><div class="s">${list.length} SOP${list.length===1?'':'s'} · ${ap} approved · ${depts.length} department${depts.length===1?'':'s'}</div></div></div>
+  ${list.length?`<div class="sop-grid">${cards}</div>`:empty}
+  ${rest.length?`<div class="sop-quiet">Waiting for their SOPs: ${rest.map(esc).join(' · ')}</div>`:''}
+  </div>`);
+}
+function sopDept(name){
+  const g=polGate(); if(g) return g;
+  const d=decodeURIComponent(name||'');
+  const list=sopState().filter(p=>sopDeptKey(p)===d).sort(sopByCode);
+  if(!list.length) return layout(polCss()+sopCss()+`<div class="pl-wrap sop-wrap">${sopCrumb([{t:'SOPs',href:'#/sop'},{t:d}])}<div class="sop-card"><div class="pl-empty">No SOPs in this department yet.</div></div></div>`);
+  const a=list.filter(sopApproved).length;
+  const rows=list.map(p=>`<a class="pl-row" href="#/sop/${p.id}"><div class="cd">${esc(p.code||'no code')}</div><div><div class="tt"><bdi>${esc(p.title)}</bdi></div><div class="mt">v${esc(p.current_version||'1.0')}${p.issue_no?' · Issue '+esc(p.issue_no):''}</div></div><div class="rt">${sopChip(p.status)}<span>${p.updated_at?fmt(String(p.updated_at).slice(0,10)):''}</span></div></a>`).join('');
+  return layout(polCss()+sopCss()+`<div class="pl-wrap sop-wrap">${sopCrumb([{t:'SOPs',href:'#/sop'},{t:d}])}
+  <div class="sop-head"><div><h1>${esc(d)}</h1><div class="s">${list.length} SOP${list.length===1?'':'s'} · ${a} approved · ${list.length-a} to review</div></div><a class="btn sec" href="#/sop">All departments</a></div>
+  <div class="pl-list">${rows}</div></div>`);
 }
 function sopDoc(id){
   const g=polGate(); if(g) return g;
@@ -2058,9 +2106,9 @@ function sopDoc(id){
   const st=String(p.status||'draft').toLowerCase();
   const ml=(l,v)=>`<div><div class="l">${l}</div><div class="v">${v||'<span style="color:#b3c0c5">—</span>'}</div></div>`;
   const review=`<div class="pl-card sop-review"><div class="sr-l"><b>${st==='approved'?'Approved':'Review this SOP'}</b><span>${st==='approved'?'This SOP has been read and approved.':'Read it through, then approve it or send it back to draft.'}</span></div><div class="row">${st!=='approved'?`<button class="btn" data-a="sopapprove" data-id="${p.id}">Approve</button>`:''}${st==='review'?`<button class="btn sec" data-a="sopdraft" data-id="${p.id}">Back to draft</button>`:''}${st==='draft'?`<button class="btn sec" data-a="sopreview" data-id="${p.id}">Start review</button>`:''}<a class="btn sec" href="#/sop">All SOPs</a></div></div>`;
-  return layout(polCss()+`<div class="pl-wrap">${polCrumb([{t:'SOPs',href:'#/sop'},{t:titleShow}])}
+  return layout(polCss()+sopCss()+`<div class="pl-wrap sop-wrap">${sopCrumb([{t:'SOPs',href:'#/sop'},{t:sopDeptKey(p),href:'#/sop/d/'+encodeURIComponent(sopDeptKey(p))},{t:titleShow}])}
   <div class="pl-doc"><div>
-    <div class="pl-card" style="padding-top:22px;border-top:3px solid #0f3d4c">
+    <div class="pl-card" style="padding-top:22px;border-top:3px solid #3b3a7a">
       <div class="pl-hdr"><div class="row" style="gap:10px;align-items:center;flex-wrap:wrap;min-width:0">${p.code?`<span class="cd" style="font-family:ui-monospace,Menlo,monospace;font-size:12.5px;color:var(--pri)">${esc(p.code)}</span>`:''}<span class="pl-chip" style="background:#eef3f4;color:#54646d">SOP</span>${sopChip(p.status)}</div><div class="pl-hdr-r">${langSwitch}</div></div>
       <h1 class="pl-title"><bdi>${esc(titleShow)}</bdi></h1>
       <div class="pl-meta">${ml('Department',esc(p.department||''))}${ml('Version',esc(p.current_version||'1.0'))}${ml('Updated',p.updated_at?fmt(String(p.updated_at).slice(0,10)):'')}</div>
@@ -2079,7 +2127,7 @@ function polRoots(){
   return layout(polCss()+`<div class="pl-wrap">${polHead(t('pol'),`${st.policies.length} items · ${docs} documents · ${st.policies.length-docs} sections · ${st.files.length} attached files`,(role()==='owner'?`<button class="btn sec" data-a="polexplib" title="Downloads every document and section in the library, exactly as stored, as one JSON file">Download the whole library (JSON)</button>`:'')+(canAudit()?`<a class="btn" href="#/pol/new">New document</a>`:''))}
   ${polBar()}
   ${searching?`<div class="pl-list">${results.length?results.map(p=>polDocRow(p,true)).join(''):'<div class="pl-empty">Nothing matches that.</div>'}</div>`
-   :`${polFeat(rootDocs)}${sopBlock()}<div class="pl-grid">${cards}</div>${polRootsLower()}`}
+   :`${polFeat(rootDocs)}<div class="pl-grid">${cards}</div>${polRootsLower()}`}
   </div>`);
 }
 function polRootsLower(){
