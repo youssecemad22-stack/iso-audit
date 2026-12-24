@@ -2073,8 +2073,8 @@ function sopCss(){ return `<style>.sop-wrap{--sop:#3b3a7a}
 .sc-v{font-size:12.5px;color:var(--mut)}
 </style>`; }
 function sopCrumb(list){ return `<div class="pl-crumb">${list.map((x,i)=>`${i?' <span style="opacity:.5">/</span> ':''}${x.href?`<a href="${x.href}">${esc(x.t)}</a>`:`<b>${esc(x.t)}</b>`}`).join('')}</div>`; }
-const SOP_DEPT_MAP={'Operations Process':'Operations','Parking Process':'Operations','Security':'Security','Health, Safety & Environment':'HSE','General Process':''};
-const SOP_CODE_DEPT={'GL-PR-01':'Projects and RDD','GL-PR-02':'Procurement','GL-PR-03':'Leasing','GL-PR-04':'HSE','GL-PR-05':'Procurement'};
+const SOP_DEPT_MAP={'Operations Process':'Operations','Parking Process':'Operations','Security':'Security','Health, Safety & Environment':'HSE','HSE':'HSE','General Process':'','HR Process':'HR','IT Process & Procedures':'IT','Marketing':'Marketing','Edge':'Edge Innovation Center','Projects Process':'Projects and RDD','RDD Process':'Projects and RDD','Leasing Process':'Leasing','Procurement Process':'Procurement','Compliance & Document Control':'Compliance and Document Control','Compliance and Document Control':'Compliance and Document Control','Finance':'Finance','Business Development':'Business Development'};
+const SOP_CODE_DEPT={'GL-PR-01':'Projects and RDD','GL-PR-02':'Procurement','GL-PR-03':'Leasing','GL-PR-04':'Operations','GL-PR-05':'Procurement'};
 const SOP_DEPTS=['Operations','Security','HSE','Projects and RDD','Procurement','Leasing','Finance','Marketing','HR','IT','Compliance and Document Control','Business Development','Edge Innovation Center'];
 function sopDeptOf(p){ return sopDeptKey(p); }
 function sopDeptKey(p){
