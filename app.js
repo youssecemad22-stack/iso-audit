@@ -1835,9 +1835,10 @@ function polCss(){ return `<style>
 .pl-row .mt{margin-top:3px;font-size:12.5px;color:var(--mut)}
 .pl-row .rt{display:flex;align-items:center;gap:12px;font-size:12.5px;color:var(--mut);white-space:nowrap}
 .pl-chip{display:inline-block;padding:3px 9px;border-radius:999px;font-size:11.5px;font-weight:600;white-space:nowrap}
-.pl-lang{display:inline-flex;border:1px solid #d7e0e6;border-radius:999px;overflow:hidden;margin:0 0 10px}
-.pl-lang button{border:0;background:#fff;color:#5f737c;font:inherit;font-size:12.5px;font-weight:600;padding:5px 13px;cursor:pointer}
-.pl-lang button.on{background:#0f3d4c;color:#fff}
+.pl-lang{display:inline-flex;gap:22px;align-items:flex-start;margin:0 0 10px}
+.pl-lang button{appearance:none;border:0;background:transparent;color:#4f6771;font:inherit;font-size:13.5px;font-weight:600;line-height:1.25;padding:1px 0 5px;cursor:pointer;border-bottom:2px solid transparent;transition:color .14s ease,border-color .14s ease}
+.pl-lang button:hover{color:#0f3d4c}
+.pl-lang button.on{color:#0f3d4c;border-bottom-color:#0f3d4c}
 .pl-body.pl-rtl{direction:rtl;text-align:right}
 .pl-body.pl-rtl h1,.pl-body.pl-rtl h2,.pl-body.pl-rtl h3,.pl-body.pl-rtl h4,.pl-body.pl-rtl h5,.pl-body.pl-rtl h6{text-align:right}
 .pl-body.pl-rtl ul,.pl-body.pl-rtl ol{padding-right:22px;padding-left:0}
@@ -1932,9 +1933,10 @@ function polCss(){ return `<style>
 .pl-feat{background:linear-gradient(135deg,#0f3d4c 0%,#12626f 100%);color:#fff;border-radius:18px;padding:26px 28px;margin:0 0 22px;box-shadow:0 14px 34px rgba(15,61,76,.18)}
 .pl-feat-top{display:flex;justify-content:space-between;align-items:center;gap:20px;flex-wrap:wrap}
 .pl-feat-eye{font-size:11.5px;letter-spacing:.14em;text-transform:uppercase;color:#8fd3cb;font-weight:600}
-.pl-feat-lang{display:inline-flex;background:rgba(255,255,255,.13);border:1px solid rgba(255,255,255,.22);border-radius:11px;padding:3px;gap:3px}
-.pl-feat-lang button{appearance:none;border:0;background:transparent;color:#d7ecea;font:inherit;font-size:13.5px;font-weight:600;padding:7px 16px;border-radius:8px;cursor:pointer;min-width:84px}
-.pl-feat-lang button.on{background:#fff;color:#0f3d4c;box-shadow:0 2px 6px rgba(0,0,0,.12)}
+.pl-feat-lang{display:inline-flex;gap:20px;align-items:flex-start}
+.pl-feat-lang button{appearance:none;border:0;background:transparent;color:#a8d4d0;font:inherit;font-size:13.5px;font-weight:600;line-height:1.25;padding:1px 0 5px;cursor:pointer;border-bottom:2px solid transparent;transition:color .14s ease,border-color .14s ease}
+.pl-feat-lang button:hover{color:#fff}
+.pl-feat-lang button.on{color:#fff;border-bottom-color:#fff}
 .pl-feat-title{margin:10px 0 0;font-size:28px;font-weight:600;letter-spacing:-.01em;color:#fff;line-height:1.15}
 .pl-feat-sub{margin:9px 0 0;font-size:13.5px;color:#c8e2e0;max-width:600px;line-height:1.5}
 .pl-feat-meta{margin-top:13px;font-size:12px;color:#8fc4c1;font-family:ui-monospace,Menlo,monospace}
@@ -2153,7 +2155,7 @@ function polDoc(id){
   const body=(lang==='ar')
     ? `<div class="pl-card"><div class="pl-body pl-rtl" dir="rtl">${polBodyDisplay(p.body_html_ar)}</div></div>`
     : (polHasText(p)?`<div class="pl-card"><div class="pl-body" dir="auto">${polBodyDisplay(p.body_html)}</div></div>`:`<div class="pl-card"><div class="pl-empty">This document has no text yet. Use Edit to write it.</div></div>`);
-  const langSwitch=hasAr?`<span class="pl-lang"><button class="${lang==='en'?'on':''}" data-a="pollang" data-id="${p.id}" data-v="en">EN</button><button class="${lang==='ar'?'on':''}" data-a="pollang" data-id="${p.id}" data-v="ar">عربي</button></span>`:'';
+  const langSwitch=hasAr?`<span class="pl-lang"><button class="${lang==='en'?'on':''}" data-a="pollang" data-id="${p.id}" data-v="en">English</button><button class="${lang==='ar'?'on':''}" data-a="pollang" data-id="${p.id}" data-v="ar">عربي</button></span>`:'';
   const titleShow=(lang==='ar'&&p.title_ar)?p.title_ar:p.title;
   if(polHasApprovals(p)){ if(!S.polSig||!S.polSig[String(p.id)]){ if(!S.sigLoading){ S.sigLoading={}; }
         if(!S.sigLoading[String(p.id)]){ S.sigLoading[String(p.id)]=1;
