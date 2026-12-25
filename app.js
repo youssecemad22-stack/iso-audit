@@ -1960,6 +1960,9 @@ function polCss(){ return `<style>
 .sop-empty .se-t{font-size:15px;font-weight:600}
 .sop-empty .se-p{margin:8px 0 0;font-size:13.5px;color:#54646d;max-width:640px;line-height:1.55}
 .sop-empty .se-k{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:14px;font-size:12px;color:var(--mut)}
+.sop-src{display:flex;align-items:baseline;gap:10px;margin:0 0 14px;padding:12px 16px;border-inline-start:4px solid #3b3a7a;background:#f6f6fc}
+.sop-src b{font-size:12.5px;letter-spacing:.04em;text-transform:uppercase;color:#3b3a7a}
+.sop-src span{font-size:13.5px;color:#41565f}
 .sop-review{display:flex;align-items:center;justify-content:space-between;gap:18px;margin-top:16px;flex-wrap:wrap}
 .sop-review .sr-l{display:flex;flex-direction:column;gap:3px}
 .sop-review .sr-l b{font-size:14px}
@@ -2122,6 +2125,15 @@ function sopDept(name){
   <div class="sop-head"><div><h1>${esc(d)}</h1><div class="s">${list.length} SOP${list.length===1?'':'s'} · ${a} approved · ${list.length-a} to review</div></div><a class="btn sec" href="#/sop">All departments</a></div>
   <div class="pl-list">${rows}</div></div>`);
 }
+function sopSourceNote(p){
+  if(!p||polHasAr(p)) return '';
+  const code=String(p.code||''); if(!code) return '';
+  const lib=polState().policies.filter(x=>String(x.code||'')===code&&String(x.kind||'')!=='sop')[0];
+  if(!lib) return '';
+  const ar=/[\u0600-\u06FF]/.test(String(lib.title_ar||'')+String(lib.title||'')+String(lib.body_text||'')+String(lib.body_html||''));
+  if(!ar) return '';
+  return `<div class="pl-card sop-src"><b>Source document</b><span>The Arabic original in the library (${esc(code)}) is the source of this SOP. Nothing in it has been rewritten.</span></div>`;
+}
 function sopDoc(id){
   const g=polGate(); if(g) return g;
   const p=polById(id);
@@ -2150,7 +2162,7 @@ function sopDoc(id){
       </tbody></table>
       <div class="sc-foot">${sopChip(p.status)}<span class="sc-v">Version ${esc(p.current_version||'1.0')}</span><span class="pl-exp" style="margin-left:auto"><button class="btn sec" data-a="polexp" data-id="${p.id}">Export</button>${S.polExp?`<div class="pl-menu"><button data-a="polx" data-id="${p.id}" data-v="docx">Word (.docx)</button><button data-a="polx" data-id="${p.id}" data-v="pdf">PDF</button></div>`:''}</span></div>
     </div>
-    ${body}${review}
+    ${sopSourceNote(p)}${body}${review}
   </div></div></div>`);
 }
 function polRoots(){
