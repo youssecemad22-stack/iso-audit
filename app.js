@@ -3029,10 +3029,14 @@ function isoBranchCards(){
     </button>`;
   }).join('')}</div>`;
 }
+function isoDupKey(d){ return String(d.branch)+'\u0000'+String(d.code); }
 function isoDupes(){
-  const by={}; isoScopeDocs().forEach(d=>{ if(!d.code) return; const k=String(d.branch)+'\u0000'+String(d.code); (by[k]=by[k]||[]).push(d); });
-  return Object.keys(by).filter(k=>by[k].length>1).map(k=>({code:by[k][0].code,branch:by[k][0].branch,
-    docs:by[k].slice().sort((a,b)=>String(a.title).localeCompare(String(b.title)))}));
+  const by={}; isoScopeDocs().forEach(d=>{ if(!d.code) return; const k=isoDupKey(d); (by[k]=by[k]||[]).push(d); });
+  /* only a code the register flags, and only where a second document really carries it:
+     a master template and its filled record share a code by design and are not a conflict */
+  return Object.keys(by).filter(k=>by[k].length>1&&by[k].some(d=>d.flag==='code-conflict'))
+    .map(k=>({code:by[k][0].code,branch:by[k][0].branch,
+      docs:by[k].slice().sort((a,b)=>String(a.title).localeCompare(String(b.title)))}));
 }
 function isoDupStrip(){
   const gs=isoDupes(); if(!gs.length) return '';
@@ -3071,13 +3075,13 @@ function isoFiltered(){
   return ds.slice().sort((a,b)=>String(a.code||a.title||'').localeCompare(String(b.code||b.title||''),undefined,{numeric:true}));
 }
 function isoTable(){
-  const ds=isoFiltered();
+  const ds=isoFiltered(); const dupK=isoDupes().map(g=>String(g.branch)+'\u0000'+String(g.code));
   if(!ds.length) return `<div class="empty">No document matches this filter.</div>`;
   const cellDate=(iso,src)=>iso?`<span dir="ltr">${isoFmt(iso)}</span>`:(src==='not printed'?'<span class="iso-derived" title="Not printed on the document">—<i>derived</i></span>':'—');
   return `<div class="scroll"><table class="t iso-t">
     <thead><tr><th>Code</th><th>Title</th><th>Rev</th><th>Issue</th><th>Effective</th><th>Renewal</th><th>Status</th><th class="noprint"></th></tr></thead>
     <tbody>${ds.map(d=>{const r=isoRenew(d);return `<tr class="click" data-iso="${d.id}">
-      <td dir="ltr" style="white-space:nowrap"><b>${esc(d.code||'—')}</b>${d.flag==='code-conflict'?' <span class="iso-b iso-b-dup" title="Another document prints the same code">Same code</span>':d.flag?`<span class="iso-flag" title="${esc(isoFlagText(d.flag))}">!</span>`:''}</td>
+      <td dir="ltr" style="white-space:nowrap"><b>${esc(d.code||'—')}</b>${d.flag==='code-conflict'&&dupK.indexOf(isoDupKey(d))>=0?' <span class="iso-b iso-b-dup" title="Another document prints the same code">Same code</span>':d.flag?`<span class="iso-flag" title="${esc(isoFlagText(d.flag))}">!</span>`:''}</td>
       <td dir="auto">${esc(d.title)}${d.copy_kind==='Master template'?' <span class="iso-sub">master</span>':''}</td>
       <td dir="ltr">${esc(d.revision||'')}</td>
       <td>${cellDate(d.issue_date,d.issue_source)}</td>
