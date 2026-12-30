@@ -17,7 +17,7 @@ const monthKey = iso => iso.slice(0,7);
 
 /* ---------------- translations ---------------- */
 const T = {
-ar:{app:'نظام الأوديت',dash:'لوحة المتابعة',audits:'الأوديتات',cars:'الـ CAR',nc:'قايمة الـ NC',docs:'المستندات',pol:'Policies',sop:'SOPs',admin:'الإدارة',logout:'خروج',login:'دخول',signup:'حساب جديد',email:'الايميل',password:'الباسورد',fullname:'الاسم',
+ar:{app:'نظام الأوديت',dash:'لوحة المتابعة',audits:'الأوديتات',cars:'الـ CAR',nc:'قايمة الـ NC',docs:'المستندات',iso:'ISO',pol:'Policies',sop:'SOPs',admin:'الإدارة',logout:'خروج',login:'دخول',signup:'حساب جديد',email:'الايميل',password:'الباسورد',fullname:'الاسم',
  loginSub:'سجل دخولك لمتابعة الأوديت',haveAcc:'عندي حساب',noAcc:'مفيش حساب؟ اعمل واحد',pendingT:'حسابك مستني الموافقة',pendingP:'مدير النظام لازم يحدد صلاحياتك (القسم والمكان). كلمه وهيفتحلك.',
  site:'المكان',dept:'القسم',allSites:'كل الأماكن',allDeps:'كل الأقسام',from:'من شهر',to:'إلى شهر',
  kAudits:'أوديتات',kPoints:'نقاط تم فحصها',kConf:'نسبة المطابقة',kNC:'عدم مطابقة',kOpen:'CAR مفتوحة',report:'تقرير الـCEO',plan:'Audit Plan',kOver:'CAR متأخرة',kMajor:'Major مفتوحة',
@@ -35,7 +35,7 @@ ar:{app:'نظام الأوديت',dash:'لوحة المتابعة',audits:'ال�
  ctx:'لكل مكان',all:'الكل',demo:'نسخة تجريبية: البيانات على المتصفح بس. بدّل الدور:',view:'فتح',actionsC:'إجراءات',
  roleHelp:'مدير النظام يشوف كل الأماكن. مدير المكان يشوف مكانه بس. مدير القسم يشوف قسمه في مكانه بس.',
  count:'العدد',carsOpenSite:'مفتوحة',lastAudit:'آخر أوديت',reqSite:'اختار المكان والقسم',dueSoon:'قريب'},
-en:{app:'Audit System',dash:'Dashboard',audits:'Audits',cars:'CARs',nc:'NC list',admin:'Admin',docs:'Documents',pol:'Policies',sop:'SOPs',logout:'Sign out',login:'Sign in',signup:'Create account',email:'Email',password:'Password',fullname:'Full name',
+en:{app:'Audit System',dash:'Dashboard',audits:'Audits',cars:'CARs',nc:'NC list',admin:'Admin',docs:'Documents',iso:'ISO',pol:'Policies',sop:'SOPs',logout:'Sign out',login:'Sign in',signup:'Create account',email:'Email',password:'Password',fullname:'Full name',
  loginSub:'Sign in to follow your audits',haveAcc:'I have an account',noAcc:'No account? Create one',pendingT:'Your account is waiting for approval',pendingP:'The system owner must assign your access (department and site). Ask them to open it.',
  site:'Site',dept:'Department',allSites:'All sites',allDeps:'All departments',from:'From month',to:'To month',
  report:'CEO report',plan:'Audit Plan',kAudits:'Audits',kPoints:'Points checked',kConf:'Conformity',kNC:'Nonconformities',kOpen:'Open CARs',kOver:'Overdue CARs',kMajor:'Open Majors',
@@ -133,6 +133,7 @@ if (CFG.mode === 'demo') {
   DB.polVersions=async(id)=>(store.policy_versions||[]).filter(v=>String(v.policy_id)===String(id));
   DB.polCreate=async(row)=>{ store.policies=store.policies||[]; const r=Object.assign({id:++store.seq},row); store.policies.push(r); save(); return r; };
   DB.fileOpen=async(v)=>{ const w=window.open(); if(w){ w.document.write('<iframe src="'+v.file_data+'" style="border:0;width:100%;height:100%"></iframe>'); } };
+  DB.isoLoad=async()=>[]; DB.isoInsert=async(r)=>r; DB.isoUpdate=async(i,p)=>p; DB.isoDelete=async()=>null; DB.isoUpload=async(p)=>p; DB.isoSign=async()=>'';
   DB.docDelete=async(d)=>{ store.documents=(store.documents||[]).filter(x=>x.id!==d.id); store.doc_versions=(store.doc_versions||[]).filter(v=>v.document_id!==d.id); save(); };
   DB.demoProfiles=()=>store.profiles;
   DB.getSetting=async k=>localStorage.getItem('audit_set_'+k);
@@ -220,6 +221,12 @@ if (CFG.mode === 'demo') {
   DB.sigApply=async(row)=>{ await api('/rest/v1/policy_signatures',{method:'POST',headers:{Prefer:'return=representation'},body:JSON.stringify([row])}); };
   DB.polCreate=async(row)=>{ const r=await api('/rest/v1/policies',{method:'POST',headers:{Prefer:'return=representation'},body:JSON.stringify([row])}); return (r&&r[0])||row; };
   DB.fileOpen=async(v)=>{ const w=window.open('','_blank'); try{ const r=await api('/storage/v1/object/sign/site-docs/'+encPath(v.file_path),{method:'POST',body:JSON.stringify({expiresIn:120})}); const u=URL_+'/storage/v1'+r.signedURL; if(w) w.location.href=u; else location.href=u; }catch(e){ if(w) w.close(); throw e; } };
+  DB.isoLoad=async()=>await api('/rest/v1/iso_documents?select=*&order=sort_no.asc&limit=5000');
+  DB.isoInsert=async(row)=>{ const r=await api('/rest/v1/iso_documents',{method:'POST',headers:{Prefer:'return=representation'},body:JSON.stringify([row])}); return (r&&r[0])||row; };
+  DB.isoUpdate=async(id,patch)=>{ const r=await api('/rest/v1/iso_documents?id=eq.'+id,{method:'PATCH',headers:{Prefer:'return=representation'},body:JSON.stringify(patch)}); return (r&&r[0])||patch; };
+  DB.isoDelete=async(id)=>api('/rest/v1/iso_documents?id=eq.'+id,{method:'DELETE'});
+  DB.isoUpload=async(path,file)=>{ await api('/storage/v1/object/iso-docs/'+encPath(path),{method:'POST',body:file,headers:{'Content-Type':(file&&file.type)||'application/octet-stream'}}); return path; };
+  DB.isoSign=async(path)=>{ const r=await api('/storage/v1/object/sign/iso-docs/'+encPath(path),{method:'POST',body:JSON.stringify({expiresIn:600})}); return URL_+'/storage/v1'+r.signedURL; };
   DB.docDelete=async(d,vers)=>{ await api('/rest/v1/documents?id=eq.'+d.id,{method:'DELETE'}); for(const v of vers) await rmf(v.file_path); };
   DB.setPassword=async(id,pw)=>api('/rest/v1/rpc/admin_set_password',{method:'POST',body:JSON.stringify({p_user:id,p_password:pw})});
   /* shared settings (the conformity target). Reads are open to signed-in users; writes are limited by RLS to the owner. */
@@ -228,7 +235,7 @@ if (CFG.mode === 'demo') {
 }
 
 /* belt over the UI: no data write can leave the preview build */
-if(RO_MODE){ ['insert','update','remove','createUser','setPassword','setSetting','verAdd','docCreate','docDelete','signUp'].forEach(k=>{ if(DB[k]) DB[k]=async()=>{ throw new Error(t('roBlock')); }; }); }
+if(RO_MODE){ ['insert','update','remove','createUser','setPassword','setSetting','verAdd','docCreate','docDelete','signUp','isoInsert','isoUpdate','isoDelete','isoUpload'].forEach(k=>{ if(DB[k]) DB[k]=async()=>{ throw new Error(t('roBlock')); }; }); }
 
 /* ---------------- helpers ---------------- */
 S.showLegacy=localStorage.getItem('audit_show_legacy')==='1';
@@ -284,7 +291,7 @@ const pct=(a,b)=>b?Math.round(a*100/b):null;
 
 /* ---------------- views ---------------- */
 function layout(inner){
-  const links=[['#/dash','dash'],['#/audits','audits'],['#/reports','reports'],['#/plan','plan'],['#/cars','cars'],['#/nc','nc'],...(DOCS_ON?[['#/docs','docs']]:[]),['#/pol','pol'],['#/sop','sop'],/* CEO report hidden for now: ['#/ceo','report'] */]; if(role()==='owner') links.push(['#/admin','admin']);
+  const links=[['#/dash','dash'],['#/audits','audits'],['#/reports','reports'],['#/plan','plan'],['#/cars','cars'],['#/nc','nc'],['#/iso','iso'],...(DOCS_ON?[['#/docs','docs']]:[]),['#/pol','pol'],['#/sop','sop'],/* CEO report hidden for now: ['#/ceo','report'] */]; if(role()==='owner') links.push(['#/admin','admin']);
   const cur=S.route.split('/')[1]||'dash';
   const demo = CFG.mode==='demo' ? `<div class="demo-bar">${t('demo')} <select id="demoRole">${DB.demoProfiles().map(p=>`<option value="${p.id}" ${p.id===S.user.id?'selected':''}>${esc(p.full_name)} (${esc(p.role)})</option>`).join('')}</select></div>`:'';
   return demo+`<style>
@@ -1682,6 +1689,7 @@ function view(){
     case 'pol': { const P=S.route.split('/'); if(!b) return polRoots(); if(b==='s') return polSection(c); if(b==='new') return polNewPage(); if(P[3]==='v') return polVersionPage(b,P[4]); if(c==='edit') return polEditPage(b); return polDoc(b); }
     case 'sop': return b?(b==='d'?sopDept(c):sopDoc(b)):sopRoots();
     case 'nc': return ncView();
+    case 'iso': return b?isoDetail(b):isoView();
     case 'ceo': return ceoView();
     case 'doc': if(b==='master'){ if(S.docs==null){ loadDocs().then(r=>{render();}).catch(e=>{S.docs={docs:[],vers:[]};S.docFolders=S.docFolders||[];render();}); return layout(`<div class="empty">…</div>`); } return docMaster(decodeURIComponent(c||'')); } return b==='car'?docCar(c):b==='audit'?docAudit(c):docNc(+c);
     case 'admin': return role()==='owner'?adminView():dashView();
@@ -2963,4 +2971,413 @@ function polExportPdfRun(p){
   toast('Choose "Save as PDF" in the print dialog');
 }
 /* ===== end policy export ===== */
+/* ================= ISO archive =================
+   One register of the ISO documents each branch holds, built for the surveillance audit:
+   the date that matters is the review date, and every document is brought up on its own.
+   Data: public.iso_documents (one row per document) + the private iso-docs storage bucket.
+   Access follows the app's own role model: doc_can_view for reading, can_audit for writing. */
+const ISO_MON=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+const isoD=iso=>iso?new Date(String(iso).slice(0,10)+'T12:00:00'):null;
+const isoFmt=iso=>{ const d=isoD(iso); return d?String(d.getDate()).padStart(2,'0')+' '+ISO_MON[d.getMonth()]+' '+d.getFullYear():''; };
+const isoDays=iso=>{ const d=isoD(iso); if(!d) return null; const t=new Date(); const t0=new Date(t.getFullYear(),t.getMonth(),t.getDate(),12); return Math.round((d-t0)/86400000); };
+const isoToday=()=>{ const d=new Date(); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); };
+const ISO_SOON=60; /* two months */
+function isoState(){ if(!S.iso) S.iso={docs:null,busy:false,err:'',q:'',branch:'',status:'',renewal:'',note:'',imp:null,prog:''}; return S.iso; }
+function isoRenew(d){
+  if(!d.review_date) return {k:'none',t:'No date'};
+  const days=isoDays(d.review_date);
+  if(d.snoozed_until&&isoDays(d.snoozed_until)>=0) return {k:'snoozed',t:'Snoozed',days};
+  if(days<0) return {k:'late',t:'Overdue',days};
+  if(days<=ISO_SOON) return {k:'soon',t:'Due in '+days+' day'+(days===1?'':'s'),days};
+  return {k:'ok',t:'OK',days};
+}
+const isoStatBadge=s=>s==='draft'?'<span class="iso-b iso-b-draft">Draft</span>':s==='template'?'<span class="iso-b iso-b-tpl">Master template</span>':'<span class="iso-b iso-b-cur">Current</span>';
+function isoScopeDocs(){ const st=isoState(); return (st.docs||[]).filter(d=>role()==='owner'||role()==='auditor'||!S.profile.site_id||d.site_id===S.profile.site_id); }
+function isoBranches(){ const out=[]; isoScopeDocs().forEach(d=>{ if(out.indexOf(d.branch)<0) out.push(d.branch); }); return out.sort(); }
+function isoNext(){ const ds=isoScopeDocs().filter(d=>isoDays(d.review_date)>=0).sort((a,b)=>String(a.review_date).localeCompare(String(b.review_date))); return ds[0]||null; }
+function isoSurvDate(){ return S.isoSurv||''; }
+function isoKpis(){
+  const ds=isoScopeDocs();
+  const late=ds.filter(d=>isoRenew(d).k==='late');
+  const soon=ds.filter(d=>isoRenew(d).k==='soon');
+  const sv=isoSurvDate();
+  const before=sv?ds.filter(d=>d.review_date&&String(d.review_date)<=sv):[];
+  const next=isoNext();
+  const tile=(n,l,cls,sub)=>`<div class="iso-k ${cls||''}"><b>${n}</b><span>${l}</span>${sub?`<i>${sub}</i>`:''}</div>`;
+  return `<div class="iso-kpis">
+    ${tile(before.length,'need renewal before the surveillance','iso-k-warn',sv?('surveillance '+isoFmt(sv)):'set the surveillance date')}
+    ${tile(late.length,'already late','iso-k-bad',late.length?'past the review date':'nothing overdue')}
+    ${tile(ds.length,'documents in the archive','',isoBranches().length+' branch'+(isoBranches().length===1?'':'es'))}
+    ${tile(next?isoFmt(next.review_date):'—','next renewal','',next?esc(next.code||next.title):'no dated document')}
+  </div>`;
+}
+function isoBranchCards(){
+  const bs=isoBranches(); const st=isoState();
+  return `<div class="iso-branches">${bs.map(b=>{
+    const ds=isoScopeDocs().filter(d=>d.branch===b);
+    const late=ds.filter(d=>isoRenew(d).k==='late').length;
+    const soon=ds.filter(d=>isoRenew(d).k==='soon').length;
+    const nx=ds.filter(d=>isoDays(d.review_date)>=0).sort((a,c)=>String(a.review_date).localeCompare(String(c.review_date)))[0];
+    const cur=ds.filter(d=>d.status==='current').length, dr=ds.filter(d=>d.status==='draft').length, tp=ds.filter(d=>d.status==='template').length;
+    return `<button class="iso-bcard${st.branch===b?' on':''}" data-isobranch="${esc(b)}">
+      <div class="iso-bc-top"><b>${esc(b)}</b><span class="iso-bc-n">${ds.length}</span></div>
+      <div class="iso-bc-meta">${cur} current · ${dr} draft · ${tp} template</div>
+      <div class="iso-bc-dates">${late?`<span class="iso-tag bad">${late} late</span>`:''}${soon?`<span class="iso-tag warn">${soon} due soon</span>`:''}${!late&&!soon?'<span class="iso-tag ok">all in date</span>':''}</div>
+      <div class="iso-bc-next">${nx?('Next renewal '+isoFmt(nx.review_date)):'No dated document'}</div>
+    </button>`;
+  }).join('')}</div>`;
+}
+function isoAttention(){
+  const st=isoState();
+  const list=isoScopeDocs().filter(d=>{const r=isoRenew(d); return r.k==='late'||r.k==='soon';}).sort((a,b)=>String(a.review_date).localeCompare(String(b.review_date)));
+  if(!list.length) return '';
+  const one=d=>{
+    const r=isoRenew(d);
+    return `<div class="iso-att ${r.k==='late'?'late':'soon'}">
+      <div class="iso-att-l">
+        <div class="iso-att-t"><span class="iso-b ${r.k==='late'?'iso-b-late':'iso-b-soon'}">${r.k==='late'?('Overdue by '+Math.abs(r.days)+' day'+(Math.abs(r.days)===1?'':'s')):('Renewal in '+r.days+' day'+(r.days===1?'':'s'))}</span><b>${esc(d.code||'(no code printed)')}</b> · ${esc(d.title)}</div>
+        <div class="iso-att-m">${esc(d.branch)} · review date ${isoFmt(d.review_date)}${d.review_source?(' · '+esc(d.review_source)):''}${d.revision?(' · revision '+esc(d.revision)):''}</div>
+        ${d.notes?`<div class="iso-att-n">${esc(d.notes)}</div>`:''}
+      </div>
+      <div class="iso-att-r">
+        ${d.file_path?`<button class="btn sec sm" data-isofile="${esc(d.file_path)}">Open document</button>`:''}
+        <a class="btn sec sm" href="#/iso/${d.id}">Details</a>
+        ${canAudit()?`<button class="btn sec sm" data-isosnooze="${d.id}">Snooze 30 days</button>`:''}
+      </div>
+    </div>`;
+  };
+  return `<div class="card iso-atts"><div class="iso-att-h">Brought to you one by one</div>${list.map(one).join('')}</div>`;
+}
+function isoFiltered(){
+  const st=isoState(); let ds=isoScopeDocs();
+  if(st.branch) ds=ds.filter(d=>d.branch===st.branch);
+  if(st.status) ds=ds.filter(d=>d.status===st.status);
+  if(st.renewal) ds=ds.filter(d=>{const k=isoRenew(d).k; return st.renewal==='late'?k==='late':st.renewal==='soon'?k==='soon':st.renewal==='nodate'?k==='none':true;});
+  const q=st.q.trim().toLowerCase();
+  if(q) ds=ds.filter(d=>((d.code||'')+' '+(d.title||'')+' '+(d.notes||'')).toLowerCase().indexOf(q)>=0);
+  return ds.slice().sort((a,b)=>String(a.code||a.title||'').localeCompare(String(b.code||b.title||''),undefined,{numeric:true}));
+}
+function isoTable(){
+  const ds=isoFiltered();
+  if(!ds.length) return `<div class="empty">No document matches this filter.</div>`;
+  const cellDate=(iso,src)=>iso?`<span dir="ltr">${isoFmt(iso)}</span>`:(src==='not printed'?'<span class="iso-derived" title="Not printed on the document">—<i>derived</i></span>':'—');
+  return `<div class="scroll"><table class="t iso-t">
+    <thead><tr><th>Code</th><th>Title</th><th>Rev</th><th>Issue</th><th>Effective</th><th>Renewal</th><th>Status</th><th class="noprint"></th></tr></thead>
+    <tbody>${ds.map(d=>{const r=isoRenew(d);return `<tr class="click" data-iso="${d.id}">
+      <td dir="ltr" style="white-space:nowrap"><b>${esc(d.code||'—')}</b>${d.flag?`<span class="iso-flag" title="${esc(isoFlagText(d.flag))}">!</span>`:''}</td>
+      <td dir="auto">${esc(d.title)}${d.copy_kind==='Master template'?' <span class="iso-sub">master</span>':''}</td>
+      <td dir="ltr">${esc(d.revision||'')}</td>
+      <td>${cellDate(d.issue_date,d.issue_source)}</td>
+      <td>${cellDate(d.effective_date,d.issue_source)}</td>
+      <td><span dir="ltr">${isoFmt(d.review_date)}</span> ${r.k==='late'?'<span class="iso-b iso-b-late">Late</span>':r.k==='soon'?`<span class="iso-b iso-b-soon">${r.days}d</span>`:r.k==='snoozed'?'<span class="iso-b iso-b-tpl">Snoozed</span>':''}</td>
+      <td>${isoStatBadge(d.status)}</td>
+      <td class="noprint">${d.file_path?`<button class="btn sec sm" data-isofile="${esc(d.file_path)}">Open</button>`:'<span class="iso-sub">no file</span>'}</td>
+    </tr>`;}).join('')}</tbody></table></div>`;
+}
+function isoFlagText(f){
+  return f==='date-typo'?'The review date printed on the document falls before its own issue date - it should read 2029.'
+    :f==='code-typo'?'The document prints its code with a typo (RGN- instead of EGN-).'
+    :f==='code-conflict'?'Two documents print the same code - one of them needs renumbering.'
+    :f==='no-code'?'The document prints no code of its own.'
+    :f==='other-site'?'This document belongs to another site.':'';
+}
+function isoView(){
+  const st=isoState();
+  if(st.docs==null){
+    if(!st.busy){ st.busy=true; loadIso().then(()=>{st.busy=false;render();}).catch(e=>{st.busy=false;st.err=e.message||String(e);st.docs=[];render();}); }
+    return layout(`<h1>ISO</h1><div class="empty">Loading the register…</div>`);
+  }
+  const ds=isoScopeDocs();
+  const sv=isoSurvDate();
+  const owner=role()==='owner';
+  const filt=(k,v,l)=>`<button class="btn sm ${st[k]===v?'':'sec'}" data-isof="${k}" data-v="${esc(v)}">${l}</button>`;
+  return layout(`
+  <div class="spread"><div><h1>ISO</h1><p class="s iso-sub2">The ISO documents each branch holds, and when each one has to be renewed for the surveillance audit.</p></div>
+    <div class="row">${owner?`<button class="btn sec" data-isoimp="1">Load documents from a ZIP</button>`:''}<button class="btn sec" data-a="print">Print</button></div></div>
+  ${isoKpis()}
+  ${owner?`<div class="iso-sv"><label>Next surveillance audit <input type="date" value="${esc(sv)}" data-isosv="1"></label>${sv?`<span class="iso-sub">Counting renewals up to ${isoFmt(sv)}</span>`:'<span class="iso-sub">Set the date and the first tile counts the documents that fall due before it</span>'}</div>`:''}
+  ${isoBranchCards()}
+  ${isoAttention()}
+  ${st.imp?isoImportPanel():''}
+  <div class="card">
+    <div class="iso-filters">
+      <label class="f" style="flex:1 1 220px">Search<input data-isoq="1" value="${esc(st.q)}" placeholder="code, title or note" autocomplete="off"></label>
+      <div class="iso-fbtn">${filt('status','','All')}${filt('status','current','Current')}${filt('status','draft','Draft')}${filt('status','template','Templates')}</div>
+      <div class="iso-fbtn">${filt('renewal','','Any date')}${filt('renewal','late','Late')}${filt('renewal','soon','Due soon')}</div>
+    </div>
+    ${isoTable()}
+  </div>
+  <div class="err">${esc(st.err||'')}</div>`);
+}
+function isoImportPanel(){
+  const st=isoState(); const bs=isoBranches();
+  return `<div class="card iso-imp">
+    <h2>Load documents from a ZIP</h2>
+    <p class="s" style="color:var(--mut);margin-top:0">Pick the branch, the ZIP of the documents and, if you have one, the register file that describes them. Files are matched to a document by file name; a file with no matching document is added from its file name.</p>
+    <div class="row" style="align-items:flex-end;flex-wrap:wrap">
+      <label class="f">Branch<input id="isoImpBranch" value="${esc(st.imp&&st.imp.branch||bs[0]||'Edge BM')}" list="isoBranches"><datalist id="isoBranches">${bs.map(b=>`<option value="${esc(b)}">`).join('')}</datalist></label>
+      <label class="f">Documents (.zip)<input id="isoImpZip" type="file" accept=".zip"></label>
+      <label class="f">Register (.json, optional)<input id="isoImpJson" type="file" accept=".json,application/json"></label>
+      <button class="btn" data-isoimpgo="1" ${st.busy?'disabled':''}>Load</button>
+      <button class="btn sec" data-isoimp="0">Close</button>
+    </div>
+    <div class="iso-prog">${esc(st.prog||'')}</div>
+  </div>`;
+}
+function isoDetail(id){
+  const d=isoScopeDocs().filter(x=>String(x.id)===String(id))[0];
+  if(!d) return layout(`<div class="empty">This document is not in your register.</div>`);
+  const r=isoRenew(d);
+  const row=(k,v)=>`<tr><th>${k}</th><td>${v||'—'}</td></tr>`;
+  return layout(`
+  <div class="spread"><div><a class="btn sec" href="#/iso">Back to the register</a></div><div class="row">${d.file_path?`<button class="btn" data-isofile="${esc(d.file_path)}">Open document</button>`:''}</div></div>
+  <div class="card">
+    <div class="iso-dh"><div><div class="iso-dcode" dir="ltr">${esc(d.code||'(no code printed)')}</div><h1 style="margin:2px 0 6px">${esc(d.title)}</h1>
+      <div class="iso-dmeta">${esc(d.branch)} · ${isoStatBadge(d.status)} ${r.k==='late'?'<span class="iso-b iso-b-late">Overdue</span>':r.k==='soon'?`<span class="iso-b iso-b-soon">Renewal in ${r.days} days</span>`:''}</div></div>
+      <div class="iso-dbig"><b>${isoFmt(d.review_date)}</b><span>review date</span><i>${esc(d.review_source||'')}</i></div></div>
+    ${d.flag?`<div class="iso-warn">${esc(isoFlagText(d.flag))}</div>`:''}
+    <table class="iso-kv">
+      ${row('Revision',esc(d.revision||''))}
+      ${row('Issue date',d.issue_date?isoFmt(d.issue_date):'<span class="iso-derived">not printed on the document<i>derived</i></span>')}
+      ${row('Effective date',d.effective_date?isoFmt(d.effective_date):'—')}
+      ${row('Review date',isoFmt(d.review_date)+' <span class="iso-sub">('+esc(d.review_source||'')+')</span>')}
+      ${row('Printed review date',d.printed_review_date?isoFmt(d.printed_review_date):'—')}
+      ${row('Status',isoStatBadge(d.status)+' <span class="iso-sub">'+esc(d.copy_kind||'')+'</span>')}
+      ${row('File',d.file_name?esc(d.file_name)+' <span class="iso-sub">'+esc(d.doc_type||'')+' · '+fmtSize(d.file_size)+'</span>':'<span class="iso-sub">not uploaded</span>')}
+      ${row('Notes',d.notes?esc(d.notes):'')}
+    </table>
+    ${canAudit()?`<div class="row" style="margin-top:14px;flex-wrap:wrap">
+      <button class="btn sec" data-isorenew="${d.id}">Record a renewal</button>
+      <button class="btn sec" data-isosnooze="${d.id}">Snooze 30 days</button>
+      <button class="btn sec" data-isoedit="${d.id}">Edit the dates</button>
+    </div>
+    <div class="iso-edit" id="isoEditBox"></div>`:''}
+  </div>`);
+}
+async function loadIso(){
+  const r=await DB.isoLoad(); const st=isoState(); st.docs=r||[];
+  try{ const v=await DB.getSetting('iso_surveillance'); if(v) S.isoSurv=v; }catch(e){}
+  return r;
+}
+/* ---- actions ---- */
+function isoOpen(path){ DB.isoSign(path).then(u=>{ window.open(u,'_blank'); }).catch(e=>toast('The file did not open: '+(e.message||e))); }
+async function isoSnooze(id){
+  const d=isoScopeDocs().filter(x=>String(x.id)===String(id))[0]; if(!d) return;
+  const dt=new Date(); dt.setDate(dt.getDate()+30);
+  const until=dt.getFullYear()+'-'+String(dt.getMonth()+1).padStart(2,'0')+'-'+String(dt.getDate()).padStart(2,'0');
+  try{ await DB.isoUpdate(id,{snoozed_until:until}); d.snoozed_until=until; toast('Snoozed until '+isoFmt(until)); render(); }
+  catch(e){ toast('Not saved: '+(e.message||e)); }
+}
+function isoRenewForm(id){
+  const d=isoScopeDocs().filter(x=>String(x.id)===String(id))[0]; if(!d) return;
+  const box=document.getElementById('isoEditBox'); if(!box) return;
+  box.innerHTML=`<div class="iso-editf"><h3>Record a renewal</h3>
+    <p class="s" style="color:var(--mut);margin-top:0">A renewal issues a new revision of the document. The review date is counted three years from the new issue date.</p>
+    <div class="row" style="align-items:flex-end;flex-wrap:wrap">
+      <label class="f">New revision<input id="isoRev" value="${esc(d.revision||'')}"></label>
+      <label class="f">New issue date<input id="isoIss" type="date" value="${isoToday()}"></label>
+      <button class="btn" data-isorenewgo="${d.id}">Save renewal</button>
+      <button class="btn sec" data-isoeditclose="1">Cancel</button>
+    </div></div>`;
+}
+function isoEditForm(id){
+  const d=isoScopeDocs().filter(x=>String(x.id)===String(id))[0]; if(!d) return;
+  const box=document.getElementById('isoEditBox'); if(!box) return;
+  box.innerHTML=`<div class="iso-editf"><h3>Edit the dates</h3>
+    <div class="row" style="align-items:flex-end;flex-wrap:wrap">
+      <label class="f">Issue date<input id="isoEIss" type="date" value="${d.issue_date||''}"></label>
+      <label class="f">Effective date<input id="isoEEff" type="date" value="${d.effective_date||''}"></label>
+      <label class="f">Review date<input id="isoERev" type="date" value="${d.review_date||''}"></label>
+      <button class="btn" data-isoeditgo="${d.id}">Save</button>
+      <button class="btn sec" data-isoeditclose="1">Cancel</button>
+    </div></div>`;
+}
+async function isoRenewSave(id){
+  const d=isoScopeDocs().filter(x=>String(x.id)===String(id))[0]; if(!d) return;
+  const rev=(document.getElementById('isoRev')||{}).value||'';
+  const iss=(document.getElementById('isoIss')||{}).value||isoToday();
+  const dt=isoD(iss); const rev3=(()=>{ const x=new Date(dt); x.setFullYear(x.getFullYear()+3); return x.getFullYear()+'-'+String(x.getMonth()+1).padStart(2,'0')+'-'+String(x.getDate()).padStart(2,'0'); })();
+  const patch={revision:rev,issue_date:iss,issue_source:'printed',review_date:rev3,review_source:'Issue date + 3 years',printed_review_date:null,snoozed_until:null,status:'current'};
+  try{ await DB.isoUpdate(id,patch); Object.assign(d,patch); toast('Renewal recorded'); render(); }
+  catch(e){ toast('Not saved: '+(e.message||e)); }
+}
+async function isoEditSave(id){
+  const g=k=>{const el=document.getElementById(k); return el&&el.value?el.value:null;};
+  const patch={issue_date:g('isoEIss'),effective_date:g('isoEEff'),review_date:g('isoERev'),issue_source:g('isoEIss')?'printed':'not printed',review_source:'Set by hand'};
+  try{ await DB.isoUpdate(id,patch); const d=isoScopeDocs().filter(x=>String(x.id)===String(id))[0]; if(d) Object.assign(d,patch); toast('Saved'); render(); }
+  catch(e){ toast('Not saved: '+(e.message||e)); }
+}
+/* ---- ZIP reading (no library: the browser can inflate on its own) ---- */
+async function isoUnzip(file){
+  const buf=new Uint8Array(await file.arrayBuffer()); const dv=new DataView(buf.buffer);
+  let eocd=-1; const min=Math.max(0,buf.length-66000);
+  for(let i=buf.length-22;i>=min;i--){ if(dv.getUint32(i,true)===0x06054b50){ eocd=i; break; } }
+  if(eocd<0) throw new Error('That file is not a readable ZIP.');
+  const count=dv.getUint16(eocd+10,true), cdOff=dv.getUint32(eocd+16,true);
+  const out=[]; let p=cdOff;
+  for(let i=0;i<count;i++){
+    if(dv.getUint32(p,true)!==0x02014b50) break;
+    const method=dv.getUint16(p+10,true), csize=dv.getUint32(p+20,true);
+    const nlen=dv.getUint16(p+28,true), elen=dv.getUint16(p+30,true), clen=dv.getUint16(p+32,true);
+    const lho=dv.getUint32(p+42,true);
+    const name=new TextDecoder().decode(buf.subarray(p+46,p+46+nlen));
+    p+=46+nlen+elen+clen;
+    if(name.slice(-1)==='/') continue;
+    const lnlen=dv.getUint16(lho+26,true), lelen=dv.getUint16(lho+28,true);
+    const start=lho+30+lnlen+lelen;
+    out.push({name:name.split('/').pop(), method:method, data:buf.subarray(start,start+csize)});
+  }
+  return out;
+}
+async function isoInflate(e){
+  if(e.method===0) return new Uint8Array(e.data);
+  const s=new Blob([e.data]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
+  return new Uint8Array(await new Response(s).arrayBuffer());
+}
+const isoExt=n=>{ const m=String(n||'').match(/\.([A-Za-z0-9]{1,5})$/); return m?m[1].toLowerCase():''; };
+const isoMime=e=>({docx:'application/vnd.openxmlformats-officedocument.wordprocessingml.document',xlsx:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',xls:'application/vnd.ms-excel',pdf:'application/pdf',pptx:'application/vnd.openxmlformats-officedocument.presentationml.presentation',doc:'application/msword',jpg:'image/jpeg',jpeg:'image/jpeg',png:'image/png'}[e]||'application/octet-stream');
+const isoSlug=s=>String(s||'doc').normalize('NFKD').replace(/[^A-Za-z0-9]+/g,'-').replace(/^-+|-+$/g,'').slice(0,40).toLowerCase()||'doc';
+function isoPlus3(iso){ const d=isoD(iso); if(!d) return null; const x=new Date(d); x.setFullYear(x.getFullYear()+3); return x.getFullYear()+'-'+String(x.getMonth()+1).padStart(2,'0')+'-'+String(x.getDate()).padStart(2,'0'); }
+async function isoImportRun(){
+  const st=isoState(); if(st.busy) return;
+  const branch=((document.getElementById('isoImpBranch')||{}).value||'').trim();
+  const zf=(document.getElementById('isoImpZip')||{}).files&&document.getElementById('isoImpZip').files[0];
+  const jf=(document.getElementById('isoImpJson')||{}).files&&document.getElementById('isoImpJson').files[0];
+  if(!branch){ toast('Name the branch first'); return; }
+  if(!zf){ toast('Choose the ZIP of documents'); return; }
+  st.busy=true; st.err='';
+  const say=m=>{ st.prog=m; const el=document.querySelector('.iso-prog'); if(el) el.textContent=m; };
+  try{
+    const site=(D().sites||[]).filter(s=>String(s.name).toLowerCase()===branch.toLowerCase())[0];
+    const siteId=site?site.id:null;
+    say('Reading the ZIP…');
+    const entries=await isoUnzip(zf);
+    const byName={}; entries.forEach(e=>{ byName[e.name.toLowerCase()]=e; });
+    let meta=null;
+    if(jf){ try{ meta=JSON.parse(await jf.text()); }catch(e){ throw new Error('The register file is not valid JSON.'); } }
+    const existing=isoScopeDocs();
+    const rows=meta&&meta.length?meta:entries.map(e=>({file_name:e.name}));
+    let done=0, added=0, skipped=[];
+    for(const m of rows){
+      const fname=m.file_name||''; const e=byName[String(fname).toLowerCase()];
+      if(!e){ skipped.push(fname||'(no file name)'); continue; }
+      const bytes=await isoInflate(e);
+      const ext=isoExt(fname);
+      const old=existing.filter(d=>String(d.file_name).toLowerCase()===String(fname).toLowerCase()&&String(d.branch)===branch)[0];
+      const path=(siteId||'0')+'/'+isoSlug(m.code||fname)+'-'+Math.random().toString(16).slice(2,10)+'.'+ext;
+      say('Uploading '+(++done)+' of '+rows.length+' · '+fname);
+      const file=new File([bytes],fname,{type:isoMime(ext)});
+      await DB.isoUpload(path,file);
+      const row=Object.assign({},m,{branch:branch,site_id:siteId,file_path:path,file_name:fname,file_size:bytes.length,mime_type:isoMime(ext),doc_type:ext});
+      delete row.id;
+      if(old){ await DB.isoUpdate(old.id,{file_path:path,file_name:fname,file_size:bytes.length,mime_type:isoMime(ext),doc_type:ext}); }
+      else{
+        if(!row.title) row.title=fname.replace(/\.[^.]+$/,'');
+        if(!row.code){ const mm=String(fname).match(/^([A-Za-z]{2,4}[-_][A-Za-z0-9_-]*?)[ _-]/); row.code=mm?mm[1].replace(/_/g,'-'):''; }
+        if(!row.review_date){ const iso=new Date().toISOString().slice(0,10); row.review_date=isoPlus3(iso); row.review_source='File last saved + 3 years'; row.issue_source='not printed'; }
+        if(!row.status) row.status='current';
+        await DB.isoInsert(row); added++;
+      }
+    }
+    await loadIso();
+    st.prog='Loaded '+done+' file'+(done===1?'':'s')+(added?', '+added+' new document'+(added===1?'':'s'):'')+(skipped.length?', '+skipped.length+' not in the ZIP':'')+'.';
+    st.busy=false; render();
+    if(skipped.length) toast(skipped.length+' register rows had no file in the ZIP');
+  }catch(e){ st.busy=false; st.err=e.message||String(e); st.prog='Stopped: '+(e.message||e); render(); }
+}
+function isoCss(){
+  if(document.getElementById('iso-css')) return;
+  const st=document.createElement('style'); st.id='iso-css';
+  st.textContent=`
+  .iso-sub2{color:var(--mut);margin:2px 0 0;max-width:760px}
+  .iso-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:14px 0 16px}
+  .iso-k{background:#fff;border:1px solid #e3e8ec;border-radius:14px;padding:14px 16px;display:flex;flex-direction:column;gap:2px}
+  .iso-k b{font-size:26px;line-height:1.1;letter-spacing:-.5px}
+  .iso-k span{font-size:12px;color:#5b6a71;line-height:1.3}
+  .iso-k i{font-style:normal;font-size:11px;color:#8b979e;margin-top:2px}
+  .iso-k-warn b{color:#8a5b00}.iso-k-bad b{color:#a52020}
+  .iso-sv{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:-4px 0 14px;font-size:13px;color:#3d4c54}
+  .iso-sv input{border:1px solid #d8dee3;border-radius:8px;padding:6px 8px;font:inherit;margin-inline-start:8px}
+  .iso-branches{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px;margin-bottom:16px}
+  .iso-bcard{text-align:start;background:#fff;border:1px solid #e3e8ec;border-radius:14px;padding:14px 16px;cursor:pointer;font:inherit;color:inherit;transition:border-color .15s,box-shadow .15s}
+  .iso-bcard:hover{border-color:#c7d2d8}
+  .iso-bcard.on{border-color:#0f3d4c;box-shadow:0 0 0 1px #0f3d4c inset}
+  .iso-bc-top{display:flex;align-items:baseline;justify-content:space-between;gap:8px}
+  .iso-bc-top b{font-size:16px}
+  .iso-bc-n{font-size:22px;font-weight:600;letter-spacing:-.5px;color:#0f3d4c}
+  .iso-bc-meta{font-size:12px;color:#6b7a82;margin-top:2px}
+  .iso-bc-dates{margin-top:8px;display:flex;gap:6px;flex-wrap:wrap}
+  .iso-bc-next{font-size:12px;color:#43535b;margin-top:6px}
+  .iso-tag{font-size:11px;padding:2px 7px;border-radius:999px}
+  .iso-tag.bad{background:#fdecec;color:#a52020}.iso-tag.warn{background:#fdf3e0;color:#8a5b00}.iso-tag.ok{background:#e8f5f1;color:#0d7a68}
+  .iso-atts{border-color:#f0dfc0;background:#fffdf7}
+  .iso-att-h{font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:#8a5b00;margin-bottom:8px}
+  .iso-att{display:flex;gap:14px;justify-content:space-between;align-items:flex-start;padding:12px 0;border-top:1px solid #f0e6d2}
+  .iso-att:first-of-type{border-top:0}
+  .iso-att-t{font-size:14px}
+  .iso-att-m{font-size:12px;color:#6b7a82;margin-top:3px}
+  .iso-att-n{font-size:12px;color:#4a5a62;margin-top:4px;max-width:720px}
+  .iso-att-r{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+  .iso-b{font-size:11px;padding:2px 7px;border-radius:999px;white-space:nowrap}
+  .iso-b-cur{background:#e8f5f1;color:#0d7a68}.iso-b-draft{background:#fdf3e0;color:#8a5b00}
+  .iso-b-tpl{background:#eff1f2;color:#5b6a71}.iso-b-late{background:#fdecec;color:#a52020}.iso-b-soon{background:#fdf3e0;color:#8a5b00}
+  .iso-filters{display:flex;gap:12px;align-items:flex-end;flex-wrap:wrap;margin-bottom:10px}
+  .iso-fbtn{display:flex;gap:6px;flex-wrap:wrap}
+  .iso-t td,.iso-t th{vertical-align:middle}
+  .iso-sub{font-size:11px;color:#8b979e}
+  .iso-derived{color:#8b979e;font-size:12px}
+  .iso-derived i{font-style:normal;font-size:10px;border:1px solid #dfe5e9;border-radius:4px;padding:0 4px;margin-inline-start:4px;color:#8b979e}
+  .iso-flag{display:inline-block;margin-inline-start:5px;width:15px;height:15px;line-height:15px;text-align:center;border-radius:50%;background:#fdf3e0;color:#8a5b00;font-size:11px;font-weight:700}
+  .iso-dh{display:flex;justify-content:space-between;gap:20px;align-items:flex-start;flex-wrap:wrap}
+  .iso-dcode{font-size:12px;letter-spacing:.06em;color:#6b7a82;text-transform:uppercase}
+  .iso-dmeta{font-size:13px;color:#43535b;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+  .iso-dbig{text-align:end}
+  .iso-dbig b{display:block;font-size:24px;letter-spacing:-.5px}
+  .iso-dbig span{font-size:12px;color:#6b7a82}
+  .iso-dbig i{display:block;font-style:normal;font-size:11px;color:#8b979e;margin-top:2px}
+  .iso-warn{margin:14px 0 0;padding:10px 12px;border-radius:10px;background:#fdf3e0;color:#6b4a00;font-size:13px}
+  .iso-kv{width:100%;border-collapse:collapse;margin-top:14px}
+  .iso-kv th{text-align:start;width:190px;font-weight:500;color:#6b7a82;font-size:13px;padding:8px 0;vertical-align:top}
+  .iso-kv td{font-size:14px;padding:8px 0;border-top:1px solid #eef1f3}
+  .iso-editf{margin-top:14px;border-top:1px solid #eef1f3;padding-top:12px}
+  .iso-imp{margin-bottom:16px}
+  .iso-prog{font-size:12px;color:#43535b;margin-top:10px;min-height:16px}
+  @media(max-width:820px){.iso-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
+  @media print{.iso-branches,.iso-filters,.iso-att-r,.noprint{display:none!important}.iso-kpis{grid-template-columns:repeat(4,1fr)}}
+  `;
+  document.head.appendChild(st);
+}
+/* one delegated listener for the whole ISO tab */
+document.addEventListener('click',function(ev){
+  const t=ev.target.closest?ev.target.closest('[data-iso],[data-isofile],[data-isobranch],[data-isof],[data-isoimp],[data-isoimpgo],[data-isosnooze],[data-isorenew],[data-isorenewgo],[data-isoedit],[data-isoeditgo],[data-isoeditclose]'):null;
+  if(!t) return;
+  const st=isoState();
+  if(t.hasAttribute('data-iso')){ location.hash='#/iso/'+t.getAttribute('data-iso'); return; }
+  if(t.hasAttribute('data-isofile')){ ev.preventDefault(); isoOpen(t.getAttribute('data-isofile')); return; }
+  if(t.hasAttribute('data-isobranch')){ const b=t.getAttribute('data-isobranch'); st.branch=st.branch===b?'':b; render(); return; }
+  if(t.hasAttribute('data-isof')){ const k=t.getAttribute('data-isof'),v=t.getAttribute('data-v'); st[k]=st[k]===v?'':v; render(); return; }
+  if(t.hasAttribute('data-isoimp')){ ev.preventDefault(); st.imp=t.getAttribute('data-isoimp')==='1'?{}:null; render(); return; }
+  if(t.hasAttribute('data-isoimpgo')){ ev.preventDefault(); isoImportRun(); return; }
+  if(t.hasAttribute('data-isosnooze')){ ev.preventDefault(); isoSnooze(t.getAttribute('data-isosnooze')); return; }
+  if(t.hasAttribute('data-isorenew')){ ev.preventDefault(); isoRenewForm(t.getAttribute('data-isorenew')); return; }
+  if(t.hasAttribute('data-isorenewgo')){ ev.preventDefault(); isoRenewSave(t.getAttribute('data-isorenewgo')); return; }
+  if(t.hasAttribute('data-isoedit')){ ev.preventDefault(); isoEditForm(t.getAttribute('data-isoedit')); return; }
+  if(t.hasAttribute('data-isoeditgo')){ ev.preventDefault(); isoEditSave(t.getAttribute('data-isoeditgo')); return; }
+  if(t.hasAttribute('data-isoeditclose')){ ev.preventDefault(); const b=document.getElementById('isoEditBox'); if(b) b.innerHTML=''; return; }
+},true);
+document.addEventListener('change',function(ev){
+  const t=ev.target;
+  if(t&&t.hasAttribute&&t.hasAttribute('data-isosv')){
+    const v=t.value||''; S.isoSurv=v;
+    DB.setSetting('iso_surveillance',v).then(()=>{ render(); }).catch(e=>{ toast('The date was not saved: '+(e.message||e)); });
+  }
+});
+document.addEventListener('input',function(ev){
+  const t=ev.target; if(!t||!t.hasAttribute) return;
+  if(t.hasAttribute('data-isoq')){ const st=isoState(); st.q=t.value; const box=t.closest('.card'); const keep=document.activeElement;
+    render(); const el=document.querySelector('[data-isoq]'); if(el){ el.focus(); el.setSelectionRange(el.value.length,el.value.length); } }
+});
+isoCss();
+/* ================= end ISO archive ================= */
+
 })();
