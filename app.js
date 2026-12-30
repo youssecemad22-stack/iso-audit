@@ -2992,7 +2992,7 @@ function isoRenew(d){
   return {k:'ok',t:'OK',days};
 }
 const isoStatBadge=s=>s==='draft'?'<span class="iso-b iso-b-draft">Draft</span>':s==='template'?'<span class="iso-b iso-b-tpl">Master template</span>':'<span class="iso-b iso-b-cur">Current</span>';
-function isoScopeDocs(){ const st=isoState(); return (st.docs||[]).filter(d=>role()==='owner'||role()==='auditor'||!S.profile.site_id||d.site_id===S.profile.site_id); }
+function isoScopeDocs(){ const st=isoState(); return (st.docs||[]).filter(d=>role()==='owner'||role()==='auditor'||!S.profile.site_id||d.site_id==null||d.site_id===S.profile.site_id); }
 function isoBranches(){ const out=[]; isoScopeDocs().forEach(d=>{ if(out.indexOf(d.branch)<0) out.push(d.branch); }); return out.sort(); }
 function isoNext(){ const ds=isoScopeDocs().filter(d=>isoDays(d.review_date)>=0).sort((a,b)=>String(a.review_date).localeCompare(String(b.review_date))); return ds[0]||null; }
 function isoSurvDate(){ return S.isoSurv||''; }
@@ -3004,8 +3004,10 @@ function isoKpis(){
   const before=sv?ds.filter(d=>d.review_date&&String(d.review_date)<=sv):[];
   const next=isoNext();
   const tile=(n,l,cls,sub)=>`<div class="iso-k ${cls||''}"><b>${n}</b><span>${l}</span>${sub?`<i>${sub}</i>`:''}</div>`;
+  const first=sv?tile(before.length,'need renewal before the surveillance','iso-k-warn','surveillance '+isoFmt(sv))
+    :tile(soon.length,'due within two months','iso-k-warn',soon.length?'no surveillance date set':'nothing due in two months');
   return `<div class="iso-kpis">
-    ${tile(before.length,'need renewal before the surveillance','iso-k-warn',sv?('surveillance '+isoFmt(sv)):'set the surveillance date')}
+    ${first}
     ${tile(late.length,'already late','iso-k-bad',late.length?'past the review date':'nothing overdue')}
     ${tile(ds.length,'documents in the archive','',isoBranches().length+' branch'+(isoBranches().length===1?'':'es'))}
     ${tile(next?isoFmt(next.review_date):'—','next renewal','',next?esc(next.code||next.title):'no dated document')}
@@ -3026,6 +3028,17 @@ function isoBranchCards(){
       <div class="iso-bc-next">${nx?('Next renewal '+isoFmt(nx.review_date)):'No dated document'}</div>
     </button>`;
   }).join('')}</div>`;
+}
+function isoDupes(){
+  const by={}; isoScopeDocs().forEach(d=>{ if(!d.code) return; const k=String(d.branch)+'\u0000'+String(d.code); (by[k]=by[k]||[]).push(d); });
+  return Object.keys(by).filter(k=>by[k].length>1).map(k=>({code:by[k][0].code,branch:by[k][0].branch,
+    docs:by[k].slice().sort((a,b)=>String(a.title).localeCompare(String(b.title)))}));
+}
+function isoDupStrip(){
+  const gs=isoDupes(); if(!gs.length) return '';
+  return `<div class="card iso-dupes"><div class="iso-dup-h">One code, more than one document</div>
+    ${gs.map(g=>`<div class="iso-dup"><b dir="ltr">${esc(g.code)}</b><span>${g.docs.map(d=>esc(d.title)).join(' &nbsp;·&nbsp; ')}</span><i>${esc(g.branch)}</i></div>`).join('')}
+    <div class="iso-dup-n">Both are kept in the register and both files are here - neither has replaced the other. One of them has to be re-coded.</div></div>`;
 }
 function isoAttention(){
   const st=isoState();
@@ -3064,7 +3077,7 @@ function isoTable(){
   return `<div class="scroll"><table class="t iso-t">
     <thead><tr><th>Code</th><th>Title</th><th>Rev</th><th>Issue</th><th>Effective</th><th>Renewal</th><th>Status</th><th class="noprint"></th></tr></thead>
     <tbody>${ds.map(d=>{const r=isoRenew(d);return `<tr class="click" data-iso="${d.id}">
-      <td dir="ltr" style="white-space:nowrap"><b>${esc(d.code||'—')}</b>${d.flag?`<span class="iso-flag" title="${esc(isoFlagText(d.flag))}">!</span>`:''}</td>
+      <td dir="ltr" style="white-space:nowrap"><b>${esc(d.code||'—')}</b>${d.flag==='code-conflict'?' <span class="iso-b iso-b-dup" title="Another document prints the same code">Same code</span>':d.flag?`<span class="iso-flag" title="${esc(isoFlagText(d.flag))}">!</span>`:''}</td>
       <td dir="auto">${esc(d.title)}${d.copy_kind==='Master template'?' <span class="iso-sub">master</span>':''}</td>
       <td dir="ltr">${esc(d.revision||'')}</td>
       <td>${cellDate(d.issue_date,d.issue_source)}</td>
@@ -3075,10 +3088,11 @@ function isoTable(){
     </tr>`;}).join('')}</tbody></table></div>`;
 }
 function isoFlagText(f){
-  return f==='date-typo'?'The review date printed on the document falls before its own issue date - it should read 2029.'
+  return f==='date-typo'?'The revision date printed on the document falls before its own issue date or in the past - it needs re-issuing.'
     :f==='code-typo'?'The document prints its code with a typo (RGN- instead of EGN-).'
     :f==='code-conflict'?'Two documents print the same code - one of them needs renumbering.'
     :f==='no-code'?'The document prints no code of its own.'
+    :f==='all-sites'?'A company-wide Raya Smart Buildings procedure - one record covers every site.'
     :f==='other-site'?'This document belongs to another site.':'';
 }
 function isoView(){
@@ -3097,6 +3111,7 @@ function isoView(){
   ${isoKpis()}
   ${owner?`<div class="iso-sv"><label>Next surveillance audit <input type="date" value="${esc(sv)}" data-isosv="1"></label>${sv?`<span class="iso-sub">Counting renewals up to ${isoFmt(sv)}</span>`:'<span class="iso-sub">Set the date and the first tile counts the documents that fall due before it</span>'}</div>`:''}
   ${isoBranchCards()}
+  ${isoDupStrip()}
   ${isoAttention()}
   ${st.imp?isoImportPanel():''}
   <div class="card">
@@ -3248,8 +3263,9 @@ async function isoImportRun(){
   st.busy=true; st.err='';
   const say=m=>{ st.prog=m; const el=document.querySelector('.iso-prog'); if(el) el.textContent=m; };
   try{
-    const site=(D().sites||[]).filter(s=>String(s.name).toLowerCase()===branch.toLowerCase())[0];
-    const siteId=site?site.id:null;
+    const sites=(D().sites||[]);
+    const findSite=n=>{ const s=sites.filter(x=>String(x.name).toLowerCase()===String(n||'').toLowerCase())[0]; return s?s.id:null; };
+    const siteId=findSite(branch);
     say('Reading the ZIP…');
     const entries=await isoUnzip(zf);
     const byName={}; entries.forEach(e=>{ byName[e.name.toLowerCase()]=e; });
@@ -3263,12 +3279,14 @@ async function isoImportRun(){
       if(!e){ skipped.push(fname||'(no file name)'); continue; }
       const bytes=await isoInflate(e);
       const ext=isoExt(fname);
-      const old=existing.filter(d=>String(d.file_name).toLowerCase()===String(fname).toLowerCase()&&String(d.branch)===branch)[0];
-      const path=(siteId||'0')+'/'+isoSlug(m.code||fname)+'-'+Math.random().toString(16).slice(2,10)+'.'+ext;
+      const rb=(m.branch&&String(m.branch).trim())||branch;
+      const rsid=(m.site_id===undefined||m.site_id===null)?findSite(rb):m.site_id;
+      const old=existing.filter(d=>String(d.file_name).toLowerCase()===String(fname).toLowerCase()&&String(d.branch)===rb)[0];
+      const path=(rsid||'0')+'/'+isoSlug(m.code||fname)+'-'+Math.random().toString(16).slice(2,10)+'.'+ext;
       say('Uploading '+(++done)+' of '+rows.length+' · '+fname);
       const file=new File([bytes],fname,{type:isoMime(ext)});
       await DB.isoUpload(path,file);
-      const row=Object.assign({},m,{branch:branch,site_id:siteId,file_path:path,file_name:fname,file_size:bytes.length,mime_type:isoMime(ext),doc_type:ext});
+      const row=Object.assign({},m,{branch:rb,site_id:rsid,file_path:path,file_name:fname,file_size:bytes.length,mime_type:isoMime(ext),doc_type:ext});
       delete row.id;
       if(old){ await DB.isoUpdate(old.id,{file_path:path,file_name:fname,file_size:bytes.length,mime_type:isoMime(ext),doc_type:ext}); }
       else{
@@ -3321,6 +3339,15 @@ function isoCss(){
   .iso-b{font-size:11px;padding:2px 7px;border-radius:999px;white-space:nowrap}
   .iso-b-cur{background:#e8f5f1;color:#0d7a68}.iso-b-draft{background:#fdf3e0;color:#8a5b00}
   .iso-b-tpl{background:#eff1f2;color:#5b6a71}.iso-b-late{background:#fdecec;color:#a52020}.iso-b-soon{background:#fdf3e0;color:#8a5b00}
+  .iso-b-dup{background:#fdecec;color:#a52020;margin-inline-start:6px}
+  .iso-dupes{border-color:#f0dfc0;background:#fffdf7;margin-bottom:16px}
+  .iso-dup-h{font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:#8a5b00;margin-bottom:8px}
+  .iso-dup{display:flex;gap:10px;align-items:baseline;flex-wrap:wrap;padding:7px 0;border-top:1px solid #f0e6d2;font-size:13px}
+  .iso-dup:first-of-type{border-top:0}
+  .iso-dup b{font-size:13px}
+  .iso-dup span{color:#3d4c54}
+  .iso-dup i{font-style:normal;color:#6b7a82;font-size:12px}
+  .iso-dup-n{font-size:12px;color:#6b4a00;margin-top:6px}
   .iso-filters{display:flex;gap:12px;align-items:flex-end;flex-wrap:wrap;margin-bottom:10px}
   .iso-fbtn{display:flex;gap:6px;flex-wrap:wrap}
   .iso-t td,.iso-t th{vertical-align:middle}
