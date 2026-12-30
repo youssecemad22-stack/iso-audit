@@ -3009,7 +3009,7 @@ function isoKpis(){
   return `<div class="iso-kpis">
     ${first}
     ${tile(late.length,'already late','iso-k-bad',late.length?'past the review date':'nothing overdue')}
-    ${tile(ds.length,'documents in the archive','',isoBranches().length+' branch'+(isoBranches().length===1?'':'es'))}
+    ${tile(ds.length,'documents in the archive','',(isoBranches().filter(b=>b!=='All sites').length)+' branch'+((isoBranches().filter(b=>b!=='All sites').length)===1?'':'es'))}
     ${tile(next?isoFmt(next.review_date):'—','next renewal','',next?esc(next.code||next.title):'no dated document')}
   </div>`;
 }
@@ -3081,7 +3081,7 @@ function isoTable(){
   return `<div class="scroll"><table class="t iso-t">
     <thead><tr><th>Code</th><th>Title</th><th>Rev</th><th>Issue</th><th>Effective</th><th>Renewal</th><th>Status</th><th class="noprint"></th></tr></thead>
     <tbody>${ds.map(d=>{const r=isoRenew(d);return `<tr class="click" data-iso="${d.id}">
-      <td dir="ltr" style="white-space:nowrap"><b>${esc(d.code||'—')}</b>${d.flag==='code-conflict'&&dupK.indexOf(isoDupKey(d))>=0?' <span class="iso-b iso-b-dup" title="Another document prints the same code">Same code</span>':d.flag?`<span class="iso-flag" title="${esc(isoFlagText(d.flag))}">!</span>`:''}</td>
+      <td dir="ltr" style="white-space:nowrap"><b>${esc(d.code||'—')}</b>${d.flag==='code-conflict'&&dupK.indexOf(isoDupKey(d))>=0?' <span class="iso-b iso-b-dup" title="Another document prints the same code">Same code</span>':d.flag==='all-sites'?' <span class="iso-b iso-b-all" title="Company-wide Raya Smart Buildings procedure - one record covers every site">All sites</span>':d.flag?`<span class="iso-flag" title="${esc(isoFlagText(d.flag))}">!</span>`:''}</td>
       <td dir="auto">${esc(d.title)}${d.copy_kind==='Master template'?' <span class="iso-sub">master</span>':''}</td>
       <td dir="ltr">${esc(d.revision||'')}</td>
       <td>${cellDate(d.issue_date,d.issue_source)}</td>
@@ -3344,6 +3344,7 @@ function isoCss(){
   .iso-b-cur{background:#e8f5f1;color:#0d7a68}.iso-b-draft{background:#fdf3e0;color:#8a5b00}
   .iso-b-tpl{background:#eff1f2;color:#5b6a71}.iso-b-late{background:#fdecec;color:#a52020}.iso-b-soon{background:#fdf3e0;color:#8a5b00}
   .iso-b-dup{background:#fdecec;color:#a52020;margin-inline-start:6px}
+  .iso-b-all{background:#eef2f7;color:#3b5570;margin-inline-start:6px}
   .iso-dupes{border-color:#f0dfc0;background:#fffdf7;margin-bottom:16px}
   .iso-dup-h{font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:#8a5b00;margin-bottom:8px}
   .iso-dup{display:flex;gap:10px;align-items:baseline;flex-wrap:wrap;padding:7px 0;border-top:1px solid #f0e6d2;font-size:13px}
