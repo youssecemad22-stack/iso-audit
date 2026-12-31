@@ -1,0 +1,27 @@
+name: Supabase keep-alive
+
+# The audit app's Supabase project is on the free plan, which pauses a project
+# after a week without activity. This pings the public REST endpoint once a day
+# so the project stays awake even in a quiet week.
+on:
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Ping the audit database
+        run: |
+          KEY=$(grep -o 'supabaseAnonKey: "[^"]*"' config.js | sed 's/.*: "//; s/"$//')
+          URL=$(grep -o 'supabaseUrl: "[^"]*"' config.js | sed 's/.*: "//; s/"$//')
+          if [ -z "$KEY" ] || [ -z "$URL" ]; then echo "could not read the project config"; exit 1; fi
+          code=$(curl -s -o /dev/null -w "%{http_code}" "$URL/rest/v1/sites?select=id&limit=1" \
+            -H "apikey: $KEY" -H "Authorization: Bearer $KEY")
+          echo "GET $URL/rest/v1/sites -> HTTP $code"
+          test "$code" -ge 200 && test "$code" -lt 400
