@@ -1762,7 +1762,10 @@ const SP_CSS=`
 .sp-sheethead,.sp-sheetfoot{display:none}
 @media print{
   @page{size:A4 portrait;margin:0}
-  body{margin:0!important}
+  body{margin:0!important;background:#fff!important}
+  .sp-sheethead .hdr{border:0!important;min-height:0!important;padding:0 0 7px!important;align-items:center}
+  .sp-sheethead .hdr img{height:44px;margin:0 18px 0 0}
+  .sp-sheethead .hdr h3{text-align:left;font-size:16.5px;line-height:1.3}
   main{margin:0!important;max-width:none!important;padding:0!important}
   .spread,.sp-pick,.sp-hero,.sp-count,.sp-strip,.sp-ph,.err{display:none!important}
   .sp-sheethead,.sp-sheetfoot{display:block!important}
@@ -1923,7 +1926,7 @@ function sitePlanView(){
     <p class="s" style="color:var(--mut);margin:0">${d.visit?('Annual Internal Audit Plan '+year+' &middot; '+d.ds.length+' processes &middot; '+d.months.length+' visits &middot; '+d.total+' audits'):('Annual Internal Audit Plan '+year+' &middot; '+d.ds.length+' processes &middot; '+d.total+' audits across the year')}</p></div>
     <div class="row noprint" style="align-items:center"><label class="f" style="max-width:110px">Year<select data-spy="1">${planYearRange(year,cq.y).map(v=>`<option ${v===year?'selected':''}>${v}</option>`).join('')}</select></label>
     <button class="btn sec" data-a="print">Print / PDF</button>${canAudit()?`<a class="btn acc" href="#/audit/new">+ ${t('newAudit')}</a>`:''}</div></div>
-  <div class="sp-sheethead">${hdrDoc('Annual Internal Audit Plan for the Year ('+year+') - ('+site.name+')',site)}
+  <div class="sp-sheethead">${hdrDoc('Annual Internal Audit Plan for the Year ('+year+') -\u00a0('+site.name+')',site)}
     <div class="sp-smeta"><span>Site: ${esc(site.name)}</span><span>Year: ${year}</span><span>${d.ds.length} processes</span><span>${d.total} audits</span>${d.visit?'<span>'+d.months.length+' visits</span>':'<span>monthly</span>'}<span class="sp-scode">Form code: EGN-FOR-QHSE-001-01 &middot; Version no: 01 &middot; Effective date: 18/10/2026</span></div></div>
   <div class="sp-pick noprint">${pick}</div>
   <div class="sp-hero">
