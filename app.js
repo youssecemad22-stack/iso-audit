@@ -1808,7 +1808,7 @@ function spSiteCard(s,siteId,year,openMax){
   const on=s.id===siteId?' on':'';
   const tag='';
   const cls=cars.open>=10?'bad':(cars.open?'warn':'ok');
-  const carTxt=cars.open?(cars.open+' open CAR'+(cars.open===1?'s':'')):'no open CARs';
+  const carTxt=cars.open?(cars.open+' open CAR'+(cars.open===1?'':'s')):'no open CARs';
   return `<div class="sp-site${on}" data-a="spsite" data-id="${s.id}">
     <div class="sp-srow"><img class="sp-logo" src="${s.logo||LOGO}" alt=""><b>${esc(s.name)}${tag}</b></div>
     <div class="sp-num">${d.total} audit${d.total===1?'':'s'} &middot; <b>${nm?d.bym[nm].length+' in '+MON3[nm-1]:'none due'}</b></div>
