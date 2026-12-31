@@ -5,7 +5,8 @@
 const M=window.MonthlyReportModel;
 const H=M.helpers;
 
-const C={ink:'14262D',mut:'5D7078',line:'DFE6E9',hair:'E6EDEF',deep:'0F3D4C',acc:'14A38B',red:'C0392B',amb:'B97A08',grn:'1F7A55',bg:'F3F6F7',white:'FFFFFF'};
+const C={ink:'14262D',mut:'5D7078',line:'DFE6E9',hair:'E6EDEF',deep:'0F3D4C',acc:'14A38B',red:'C0392B',amb:'B97A08',grn:'1F7A55',bg:'F3F6F7',white:'FFFFFF',
+  canvas:'E8EEF0',card:'FFFFFF',cardLine:'E1E9EB',tint:'F6F9FA',soft:'0B2F3A'};
 const FONT='Inter';
 const W=13.333, Hh=7.5, L=0.72, CW=W-2*L;
 
@@ -40,15 +41,18 @@ function bar(slide,x,y,w,h,frac,color){
   if(fw>0.01) rect(slide,x,y,fw,h,color||C.acc);
 }
 function footer(slide,m,n){
-  rule(slide,L,7.02,CW,C.line,0.008);
+  rule(slide,L,7.00,CW,C.hair,0.008);
   text(slide,'Monthly Audit Report · '+m.period.label+' · Prepared by Youssef Emad, QHSE',
     {x:L,y:7.10,w:8.4,h:0.22,size:8,color:C.mut});
   if(n) text(slide,String(n),{x:W-L-0.6,y:7.10,w:0.6,h:0.22,size:8,color:C.mut,align:'right'});
 }
 function header(slide,m,eyebrow,title,lede){
-  text(slide,eyebrow,{x:L,y:0.42,w:6,h:0.22,size:8,bold:true,color:C.acc,caps:true});
-  text(slide,title,{x:L,y:0.66,w:CW,h:0.52,size:26,bold:true,color:C.ink});
-  if(lede) text(slide,lede,{x:L,y:1.20,w:CW,h:0.32,size:11.5,color:C.mut,line:1.1});
+  slide.addShape('roundRect',{x:L-0.26,y:1.72,w:CW+0.52,h:5.20,rectRadius:0.05,
+    fill:{color:C.tint},line:{color:'E4EBED',width:0.75},objectName:'panel'});
+  rect(slide,L,0.52,0.30,0.05,C.acc);
+  text(slide,eyebrow,{x:L+0.42,y:0.42,w:6,h:0.22,size:8,bold:true,color:C.acc,caps:true});
+  text(slide,title,{x:L,y:0.68,w:CW,h:0.52,size:27,bold:true,color:C.deep});
+  if(lede) text(slide,lede,{x:L,y:1.21,w:CW,h:0.32,size:11,color:C.mut,line:1.1});
   rule(slide,L,1.60,CW,C.line,0.008);
 }
 function table(slide,cols,rows,o){
@@ -59,34 +63,36 @@ function table(slide,cols,rows,o){
      row below it. */
   o=o||{};
   const x0=(o.colX==null?L:o.colX), y0=o.y||1.80, rowH=o.rowH||0.30;
+  const total=cols.reduce((a,c)=>a+c[1],0), k=total>CW?CW/total:1;
+  const WID=cols.map(c=>c[1]*k), TW=total*k;
   const xs=[]; let x=x0;
-  cols.forEach(c=>{ xs.push(x); x+=c[1]; });
+  WID.forEach(w=>{ xs.push(x); x+=w; });
   const cellOf=(cell)=>(cell&&typeof cell==='object'&&!Array.isArray(cell)&&cell.text!==undefined)?cell:{text:cell};
   const heightOf=(row)=>{
     if(!o.autoRow) return rowH;
     let h=rowH;
     row.forEach((cell,ci)=>{
       const c=cellOf(cell), sz=c.size||o.size||9;
-      const w=Math.max(0.3,cols[ci][1]-0.14);
+      const w=Math.max(0.3,WID[ci]-0.14);
       const cpl=Math.max(6,(w)/(sz*0.0068));
       const n=Math.max(1,Math.ceil(String(c.text==null?'':c.text).length/cpl));
       h=Math.max(h,n*sz*1.32/72);
     });
     return h;
   };
-  rect(slide,x0,y0,CW,rowH,C.bg);
+  rect(slide,x0,y0,TW,rowH,C.deep);
   cols.forEach((c,i)=>{
-    text(slide,String(c[0]),{x:xs[i]+0.06,y:y0,w:Math.max(0.2,c[1]-0.12),h:rowH,size:o.hdrSize||7.5,
-      bold:true,color:C.mut,align:c[2]||'left',anchor:'middle'});
+    text(slide,String(c[0]),{x:xs[i]+0.06,y:y0,w:Math.max(0.2,WID[i]-0.12),h:rowH,size:o.hdrSize||7.5,
+      bold:true,color:'D7E7EB',align:c[2]||'left',anchor:'middle'});
   });
   let y=y0+rowH;
   rows.forEach((row,ri)=>{
     const rh=heightOf(row);
-    if(o.band!==false&&ri%2===1) rect(slide,x0,y,CW,rh,C.bg);
+    if(o.band!==false&&ri%2===1) rect(slide,x0,y,TW,rh,'EAEFF1');
     row.forEach((cell,ci)=>{
       const c=cellOf(cell);
       const al=c.align||(cols[ci]&&cols[ci][2])||'left';
-      text(slide,String(c.text==null?'':c.text),{x:xs[ci]+0.06,y:y,w:Math.max(0.2,cols[ci][1]-0.12),h:rh,
+      text(slide,String(c.text==null?'':c.text),{x:xs[ci]+0.06,y:y,w:Math.max(0.2,WID[ci]-0.12),h:rh,
         size:c.size||o.size||9,bold:!!c.bold,color:c.color||C.ink,align:al,anchor:o.autoRow?'top':'middle',line:1.1});
     });
     y+=rh;
@@ -94,53 +100,116 @@ function table(slide,cols,rows,o){
   return y;
 }
 
+/* ---------- the frame: every content slide is a card on a soft canvas ---------- */
+const CARDS=[];           /* shapes that fade in one after another */
+let CARDN=0;
+function card(s,x,y,w,h,o){
+  o=o||{};
+  CARDN++;
+  const name='card-'+String(CARDN).padStart(2,'0');
+  s.addShape('roundRect',{x,y,w,h,rectRadius:o.r||0.06,
+    fill:{color:o.fill||C.card},line:{color:o.line||C.cardLine,width:0.75},
+    shadow:{type:'outer',color:'9FB2B8',blur:o.blur==null?10:o.blur,angle:90,distance:o.dist==null?2:o.dist,opacity:0.28},
+    objectName:name});
+  return name;
+}
+function frame(pptx){
+  const orig=pptx.addSlide.bind(pptx);
+  pptx.addSlide=function(){
+    const s=orig();
+    const plain=frame.plain; frame.plain=false;
+    if(plain) return s;
+    s.background={color:C.canvas};
+    s.addShape('roundRect',{x:0.26,y:0.22,w:W-0.52,h:Hh-0.44,rectRadius:0.04,
+      fill:{color:C.card},line:{color:'DCE5E7',width:0.75},
+      shadow:{type:'outer',color:'9FB2B8',blur:16,angle:90,distance:3,opacity:0.30},objectName:'sheet'});
+    s.addShape('rect',{x:0.26,y:0.22,w:W-0.52,h:0.055,fill:{color:C.deep},line:{color:C.deep,width:0}});
+    CARDS.push({slide:s,sheet:true});
+    return s;
+  };
+  return pptx;
+}
+function divider(pptx,no,title,sub,items){
+  frame.plain=true;
+  const s=pptx.addSlide();
+  s.background={color:C.deep};
+  s.addShape('ellipse',{x:W-3.4,y:-1.6,w:4.6,h:4.6,fill:{color:'14505F'},line:{color:'14505F',width:0}});
+  s.addShape('ellipse',{x:W-1.9,y:5.3,w:2.9,h:2.9,fill:{color:'136070'},line:{color:'136070',width:0}});
+  text(s,no,{x:L,y:1.72,w:3,h:1.5,size:78,bold:true,color:'2C6C7A'});
+  text(s,title,{x:L,y:3.28,w:8.6,h:0.72,size:34,bold:true,color:'FFFFFF'});
+  text(s,sub,{x:L,y:4.04,w:8.2,h:0.5,size:12,color:'BFD8DE',line:1.25});
+  rule(s,L,4.78,1.6,'14A38B',0.03);
+  text(s,items,{x:L,y:4.98,w:9.4,h:0.6,size:9,color:'9EC3CB',line:1.4});
+  return s;
+}
+
 /* ---------- 1. cover ---------- */
 function cover(pptx,m){
+  frame.plain=true;
   const s=pptx.addSlide();
-  if(window.MR_LOGO) s.addImage({data:window.MR_LOGO,x:L,y:0.58,w:2.25,h:0.81});
-  text(s,'QHSE · Internal audit',{x:L,y:2.42,w:9,h:0.24,size:9,bold:true,color:C.acc,caps:true});
-  text(s,'Monthly Audit Report',{x:L,y:2.72,w:10.5,h:1.0,size:42,bold:true,color:C.ink});
-  text(s,m.period.label,{x:L,y:3.72,w:8,h:0.55,size:24,color:C.acc});
-  rule(s,L,4.44,4.9,C.deep,0.014);
-  text(s,'Prepared by Youssef Emad, QHSE',{x:L,y:4.62,w:8,h:0.28,size:13,color:C.ink});
-  text(s,'Data as at '+m.period.as_of_label,{x:L,y:4.98,w:8,h:0.26,size:10.5,color:C.mut});
+  s.background={color:C.deep};
+  s.addShape('rect',{x:0,y:0,w:0.22,h:Hh,fill:{color:C.acc},line:{color:C.acc,width:0}});
+  s.addShape('ellipse',{x:W-4.9,y:-2.1,w:6.4,h:6.4,fill:{color:'14505F'},line:{color:'14505F',width:0}});
+  s.addShape('ellipse',{x:W-2.4,y:4.6,w:3.4,h:3.4,fill:{color:'136070'},line:{color:'136070',width:0}});
+  s.addShape('roundRect',{x:L-0.02,y:0.62,w:2.72,h:1.06,rectRadius:0.05,fill:{color:'FFFFFF'},line:{color:'FFFFFF',width:0}});
+  if(window.MR_LOGO) s.addImage({data:window.MR_LOGO,x:L+0.10,y:0.72,w:2.5,h:0.86});
+  text(s,'QHSE · Internal audit',{x:L,y:2.30,w:9,h:0.24,size:9,bold:true,color:C.acc,caps:true});
+  text(s,'Monthly Audit Report',{x:L,y:2.60,w:9.6,h:1.0,size:44,bold:true,color:'FFFFFF'});
+  text(s,m.period.label,{x:L,y:3.62,w:8,h:0.55,size:24,color:'7FD3C4'});
+  rule(s,L,4.34,4.2,'14A38B',0.028);
+  text(s,'Prepared by Youssef Emad, QHSE',{x:L,y:4.52,w:8,h:0.28,size:13,color:'FFFFFF'});
+  text(s,'Data as at '+m.period.as_of_label,{x:L,y:4.88,w:8,h:0.26,size:10.5,color:'BFD8DE'});
   const t=m.totals, c=m.cars;
-  text(s,'Figures computed from the audit system database: '+m.audits_count+' audits, '+t.items
-    +' audit points, '+t.minor+' minor and '+t.major+' major nonconformities, '+c.total+' corrective action requests on record.',
-    {x:L,y:6.30,w:7.6,h:0.5,size:8.5,color:C.mut,line:1.3});
-  footer(s,m,1);
+  const chips=[[String(m.audits_count),'audits'],[String(t.items),'points checked'],[H.fp(t.conf),'conformity'],[String(c.open),'CARs open']];
+  chips.forEach((ch,i)=>{
+    const cw=1.72, cx=L+i*(cw+0.16), cy=5.86;
+    s.addShape('roundRect',{x:cx,y:cy,w:cw,h:0.92,rectRadius:0.06,fill:{color:'12454F'},line:{color:'1B5D6B',width:0.75}});
+    text(s,ch[0],{x:cx+0.12,y:cy+0.10,w:cw-0.2,h:0.42,size:20,bold:true,color:'FFFFFF'});
+    text(s,ch[1],{x:cx+0.12,y:cy+0.56,w:cw-0.2,h:0.24,size:6.8,color:'9EC3CB',caps:true});
+  });
+  text(s,'Figures computed from the audit system database.',{x:W-L-4.4,y:6.62,w:4.4,h:0.22,size:8,color:'7FA8B2',align:'right'});
+  return s;
 }
 
 /* ---------- 2. summary ---------- */
 function summary(pptx,m,n){
   const s=pptx.addSlide(); const t=m.totals, c=m.cars;
   header(s,m,'Month at a glance',m.period.label+' in one page','What ran, what it found, and what is still open.');
-  const kpis=[[String(m.audits_count),'audits completed'],[String(t.items),'audit points checked'],
-    [H.fp(t.conf),'conformity · target '+Math.round(m.target)+'%'],[String(t.major),'major nonconformities'],
-    [String(t.minor),'minor nonconformities'],[String(c.raised),'CARs raised this month'],
-    [String(c.closed),'CARs closed this month'],[String(c.open),'CARs still open']];
-  const x0=L,y0=1.82,tw=2.55,th=1.10,gap=0.13;
+  const kpis=[[String(m.audits_count),'audits completed',C.deep],[String(t.items),'audit points checked',C.deep],
+    [H.fp(t.conf),'conformity · target '+Math.round(m.target)+'%',C.acc],[String(t.major),'major nonconformities',C.amb],
+    [String(t.minor),'minor nonconformities',C.ink],[String(c.raised),'CARs raised this month',C.ink],
+    [String(c.closed),'CARs closed this month',C.grn],[String(c.open),'CARs still open',C.red]];
+  const tw=(CW-3*0.18)/4, th=1.00;
   kpis.forEach((k,i)=>{
-    const cx=x0+(i%2)*(tw+0.22), cy=y0+Math.floor(i/2)*(th+gap);
-    rect(s,cx,cy,tw,th,C.bg);
-    text(s,k[0],{x:cx+0.18,y:cy+0.20,w:tw-0.3,h:0.46,size:25,bold:true,color:C.ink});
-    text(s,k[1],{x:cx+0.18,y:cy+0.72,w:tw-0.3,h:0.26,size:7.5,color:C.mut,caps:true});
+    const cx=L+(i%4)*(tw+0.18), cy=1.74+Math.floor(i/4)*(th+0.16);
+    card(s,cx,cy,tw,th);
+    rect(s,cx+0.02,cy+0.10,0.045,th-0.20,k[2]);
+    text(s,k[0],{x:cx+0.22,y:cy+0.16,w:tw-0.34,h:0.50,size:26,bold:true,color:C.ink});
+    text(s,k[1],{x:cx+0.22,y:cy+0.68,w:tw-0.34,h:0.24,size:7,caps:true,color:C.mut});
   });
-  const rx=6.62, rw=W-L-rx;
-  text(s,'Conformity against the '+Math.round(m.target)+'% target',{x:rx,y:1.82,w:rw,h:0.22,size:8,bold:true,color:C.mut,caps:true});
-  bar(s,rx,2.12,rw,0.30,(t.conf||0)/100,C.acc);
-  const tx=rx+rw*m.target/100;
-  rect(s,tx-0.01,2.05,0.02,0.44,C.ink);
-  text(s,'target '+Math.round(m.target)+'%',{x:Math.min(tx+0.06,rx+rw-0.9),y:2.50,w:0.95,h:0.22,size:8,color:C.ink});
-  text(s,H.fp(t.conf)+' this month · '+H.fp(m.prev_quarter.conf)+' last quarter',{x:rx,y:2.50,w:rw-1.1,h:0.22,size:9,color:C.mut});
-
-  text(s,'How the '+t.items+' audited points fell',{x:rx,y:3.06,w:rw,h:0.22,size:8,bold:true,color:C.mut,caps:true});
-  let x=rx; const segs=[[t.conforming,C.acc],[t.minor,'9FB3B8'],[t.major,C.deep]];
-  segs.forEach(sg=>{ const w=t.items?rw*sg[0]/t.items:0; rect(s,x,3.36,Math.max(w,0.05),0.30,sg[1]); x+=w; });
-  text(s,'Conforming '+t.conforming+'  ·  Minor '+t.minor+'  ·  Major '+t.major,{x:rx,y:3.74,w:rw,h:0.22,size:9,color:C.mut});
-
-  rule(s,rx,4.22,0.028,C.acc,1.55);
-  text(s,m.narrative.summary.join('\n\n'),{x:rx+0.20,y:4.16,w:rw-0.2,h:2.7,size:8.6,color:C.ink,line:1.25});
+  /* panel 1: conformity against the target */
+  const p1x=L, p1w=5.55, p1y=4.06, p1h=1.30;
+  card(s,p1x,p1y,p1w,p1h);
+  text(s,'Conformity against the '+Math.round(m.target)+'% target',{x:p1x+0.24,y:p1y+0.14,w:p1w-0.5,h:0.22,size:8,bold:true,color:C.mut,caps:true});
+  bar(s,p1x+0.24,p1y+0.44,p1w-0.48,0.26,(t.conf||0)/100,C.acc);
+  const tx=p1x+0.24+(p1w-0.48)*m.target/100;
+  rect(s,tx-0.008,p1y+0.37,0.016,0.40,C.ink);
+  text(s,'target '+Math.round(m.target)+'%',{x:Math.min(tx+0.05,p1x+p1w-1.0),y:p1y+0.74,w:0.95,h:0.2,size:7.5,color:C.ink});
+  text(s,H.fp(t.conf)+' this month  ·  '+H.fp(m.prev_quarter.conf)+' last quarter',{x:p1x+0.24,y:p1y+0.96,w:p1w-0.5,h:0.22,size:8.5,color:C.mut});
+  /* panel 2: how the points fell */
+  const p2x=p1x+p1w+0.20, p2w=W-L-p2x, p2y=p1y, p2h=p1h;
+  card(s,p2x,p2y,p2w,p2h);
+  text(s,'How the '+t.items+' audited points fell',{x:p2x+0.24,y:p2y+0.14,w:p2w-0.5,h:0.22,size:8,bold:true,color:C.mut,caps:true});
+  let x=p2x+0.24; const bw=p2w-0.48;
+  [[t.conforming,C.acc],[t.minor,'9FB3B8'],[t.major,C.deep]].forEach(sg=>{
+    const wd=t.items?bw*sg[0]/t.items:0; rect(s,x,p2y+0.44,Math.max(wd,0.04),0.26,sg[1]); x+=wd; });
+  text(s,'Conforming '+t.conforming+'   ·   Minor '+t.minor+'   ·   Major '+t.major,{x:p2x+0.24,y:p2y+0.80,w:p2w-0.5,h:0.22,size:8.5,color:C.mut});
+  /* panel 3: the read */
+  const p3y=5.50, p3h=1.38;
+  card(s,L,p3y,CW,p3h);
+  rect(s,L+0.02,p3y+0.16,0.045,p3h-0.32,C.acc);
+  text(s,'THE READ',{x:L+0.24,y:p3y+0.12,w:2,h:0.2,size:7,bold:true,color:C.mut,caps:true});
+  text(s,m.narrative.summary.join('  '),{x:L+0.24,y:p3y+0.34,w:CW-0.5,h:p3h-0.46,size:8.4,color:C.ink,line:1.3});
   footer(s,m,n);
 }
 
@@ -394,9 +463,10 @@ function dot(s,cx,cy,r,color){
   s.addShape('ellipse',{x:cx-r,y:cy-r,w:2*r,h:2*r,fill:R(color||C.acc),line:{color:color||C.acc,width:0}});
 }
 function panelTitle(s,x,y,w,title,sub,fig){
-  text(s,title,{x,y,w:w-1.2,h:0.24,size:11,bold:true,color:C.deep});
-  if(sub) text(s,sub,{x,y:y+0.24,w:w-1.2,h:0.2,size:8,color:C.mut});
-  if(fig) text(s,fig,{x:x+w-1.2,y,w:1.2,h:0.24,size:8.5,bold:true,color:C.deep,align:'right'});
+  const runs=[{text:title,options:{bold:true,color:C.deep,fontSize:11.5,fontFace:FONT}}];
+  if(sub) runs.push({text:'    '+sub,options:{color:C.mut,fontSize:8,fontFace:FONT}});
+  s.addText(runs,{x,y,w:w-(fig?1.3:0),h:0.26,align:'left',valign:'middle',margin:0});
+  if(fig) text(s,fig,{x:x+w-1.25,y,w:1.25,h:0.24,size:8.5,bold:true,color:C.deep,align:'right'});
 }
 function lineChart(s,m,x,y,w,h){
   const a=m.analytics.trend, pts=a.points;
@@ -596,11 +666,11 @@ function analysisPhotos(pptx,m,n){
 function analysisPlan(pptx,m,n){
   const s=pptx.addSlide(), p=m.more.plan;
   header(s,m,'Analysis','Audit plan completion','What the '+p.q+' plan asked for, against what actually ran.');
-  panelTitle(s,L,1.72,7.4,'Planned against done','per site, '+p.q,p.done+' of '+p.planned);
+  panelTitle(s,L,1.84,7.4,'Planned against done','per site, '+p.q,p.done+' of '+p.planned);
   if(p.empty){ text(s,p.line,{x:L,y:2.30,w:11.6,h:0.5,size:11,color:C.ink}); }
   else{
     table(s,[['Site',4.4],['Planned',1.8,'right'],['Ran',1.8,'right'],['Not run',1.8,'right']],
-      p.rows.map(r=>[r.site,String(r.planned),String(r.done),String(r.planned-r.done)]),{y:2.10,rowH:0.34,size:11});
+      p.rows.map(r=>[r.site,String(r.planned),String(r.done),String(r.planned-r.done)]),{y:2.34,rowH:0.34,size:11});
     text(s,(p.due?'Plan dated '+p.due+'. ':'')+'Audits that ran outside the plan: '+p.extra+'.',{x:L,y:4.6,w:11.6,h:0.4,size:10,color:C.mut});
   }
   text(s,p.line,{x:L,y:5.35,w:11.6,h:0.6,size:12,color:C.ink,line:1.25});
@@ -609,11 +679,11 @@ function analysisPlan(pptx,m,n){
 function analysisQoq(pptx,m,n){
   const s=pptx.addSlide(), q=m.more.qoq;
   header(s,m,'Analysis','Quarter against quarter','The quarter this month sits in, against the one before it.');
-  panelTitle(s,L,1.72,11.6,'The same measures, two quarters',q.cur+' against '+q.prev,'');
+  panelTitle(s,L,1.84,11.6,'The same measures, two quarters',q.cur+' against '+q.prev,'');
   if(q.empty){ text(s,q.line,{x:L,y:2.30,w:11.6,h:0.5,size:11,color:C.ink}); }
   else{
     table(s,[['Measure',5.0],[q.cur,3.0,'right'],[q.prev,3.0,'right']],
-      q.rows.map(r=>[r[0],String(r[1]),String(r[2])]),{y:2.10,rowH:0.38,size:11.5});
+      q.rows.map(r=>[r[0],String(r[1]),String(r[2])]),{y:2.34,rowH:0.38,size:11.5});
   }
   text(s,q.line,{x:L,y:5.30,w:11.6,h:0.6,size:12,color:C.ink,line:1.25});
   footer(s,m,n);
@@ -621,7 +691,7 @@ function analysisQoq(pptx,m,n){
 function analysisRank(pptx,m,n){
   const s=pptx.addSlide(), r=m.more.rank;
   header(s,m,'Analysis','Department ranking across sites','Conformity per department this month, highest first.');
-  panelTitle(s,L,1.72,11.6,'Ranked by conformity','the same measure as the matrix',r.rows.length+' ranked');
+  panelTitle(s,L,1.84,11.6,'Ranked by conformity','the same measure as the matrix',r.rows.length+' ranked');
   if(r.empty){ text(s,r.line,{x:L,y:2.30,w:11.6,h:0.5,size:11,color:C.ink}); }
   else{
     const x0=L, xb=L+3.5, bw=5.2, y0=2.12, step=0.42;
@@ -641,7 +711,7 @@ function analysisRank(pptx,m,n){
 function analysisClosure(pptx,m,n){
   const s=pptx.addSlide(), c=m.more.closure;
   header(s,m,'Analysis','CAR closures over time','Corrective actions raised and closed, month by month.');
-  panelTitle(s,L,1.72,11.6,'Raised and closed','six months to '+m.period.label,'');
+  panelTitle(s,L,1.84,11.6,'Raised and closed','six months to '+m.period.label,'');
   if(c.empty){ text(s,c.line,{x:L,y:2.30,w:11.6,h:0.5,size:11,color:C.ink}); }
   else{
     const x0=L+0.6, w=10.4, h=2.9, y0=2.15, n2=c.rows.length, bw=w/n2;
@@ -664,12 +734,12 @@ function analysisClosure(pptx,m,n){
 function analysisSites(pptx,m,n){
   const s=pptx.addSlide(), v=m.more.sites;
   header(s,m,'Analysis','Site against site','Every site audited this month, side by side.');
-  panelTitle(s,L,1.72,11.6,'Conformity, volume and backlog','',v.rows.length+(v.rows.length===1?' site':' sites'));
+  panelTitle(s,L,1.84,11.6,'Conformity, volume and backlog','',v.rows.length+(v.rows.length===1?' site':' sites'));
   if(v.empty){ text(s,v.line,{x:L,y:2.30,w:11.6,h:0.5,size:11,color:C.ink}); }
   else{
     table(s,[['Site',4.0],['Audits',1.5,'right'],['Points',1.5,'right'],['Conformity',2.0,'right'],['NCs',1.5,'right'],['Open CARs',2.0,'right']],
       v.rows.map(r=>[r.site,String(r.audits),String(r.points),r.conf==null?'—':r.conf.toFixed(1)+'%',String(r.nc),String(r.open)]),
-      {y:2.10,rowH:0.40,size:11.5});
+      {y:2.34,rowH:0.40,size:11.5});
   }
   text(s,v.line,{x:L,y:5.40,w:11.6,h:0.6,size:12,color:C.ink,line:1.25});
   footer(s,m,n);
@@ -677,7 +747,7 @@ function analysisSites(pptx,m,n){
 function analysisCloseavg(pptx,m,n){
   const s=pptx.addSlide(), c=m.more.closeavg;
   header(s,m,'Analysis','Average time to close a CAR','From the day it was raised to the day it closed.');
-  panelTitle(s,L,1.72,11.6,'Days to close','measured on closed corrective actions','');
+  panelTitle(s,L,1.84,11.6,'Days to close','measured on closed corrective actions','');
   if(c.empty){ text(s,c.line,{x:L,y:2.30,w:11.6,h:0.5,size:11,color:C.ink}); }
   else{
     text(s,String(c.avg),{x:L,y:2.10,w:3.0,h:1.2,size:64,bold:true,color:C.deep});
@@ -692,11 +762,14 @@ function analysisCloseavg(pptx,m,n){
 
 function build(m){
   const pptx=newDeck();
+  frame(pptx); CARDN=0;
   const sel=m.sections||{};
   let n=1;
   cover(pptx,m); n++;
   summary(pptx,m,n); n++;
   /* one section, one slide: switching a section off never drags its neighbour with it */
+  const anyAnalysis=sel.trend||sel.split||sel.matrix||sel.movement||sel.repeats||sel.ageing||sel.bydept||sel.plan||sel.qoq||sel.rank||sel.closure||sel.sites||sel.closeavg;
+  if(anyAnalysis){ divider(pptx,'01','Analysis','The dashboard measures, one to a slide, drawn at document scale.','Conformity against the target · how the points fell · process by site · movement · repeats · CAR ageing · open CARs by department · plan completion · quarter against quarter · ranking · closures · site against site · time to close'); n++; }
   if(sel.trend){ analysisTrend(pptx,m,n); n++; }
   if(sel.split){ analysisSplit(pptx,m,n); n++; }
   if(sel.matrix){ analysisMatrix(pptx,m,n); n++; }
@@ -710,9 +783,12 @@ function build(m){
   if(sel.closure){ analysisClosure(pptx,m,n); n++; }
   if(sel.sites){ analysisSites(pptx,m,n); n++; }
   if(sel.closeavg){ analysisCloseavg(pptx,m,n); n++; }
+  if(sel.res){ divider(pptx,'02','Results','What each department was measured against, and how it did.','Results by department, with the points checked, the conformity reached and the distance from target.'); n++; }
   if(sel.res){ departments(pptx,m,n); n++; }
+  if(sel.nc||sel.cars){ divider(pptx,'03','Findings and actions','Every failed point, and the corrective action it opened.','The nonconformity register by department · CAR status and ageing'); n++; }
   if(sel.nc){ n+=nonconformities(pptx,m,n); }
   if(sel.cars){ cars(pptx,m,n); n++; }
+  if(sel.cmp){ divider(pptx,'04','Comparison','The same measures, on the periods either side of this one.','Against the previous period, with the quarters lined up beside each other.'); n++; }
   if(sel.cmp){ comparison(pptx,m,n); n++; }
   /* the photo slide prints only when there is a real photograph to show: an
      empty state belongs in the app's picker, not in a document he sends out */
@@ -722,11 +798,66 @@ function build(m){
 }
 function fileName(m){ return 'monthly-audit-report-'+m.period.key+'.pptx'; }
 
+/* ---------- motion ----------
+   PptxGenJS cannot write transitions or timing, so the finished package is opened
+   again, and each slide gets a fade and one entrance sequence: the sheet, then the
+   cards in the order they were drawn, 220ms apart, all from a single click.
+   Nothing here touches geometry, text or data. */
+function timingXml(ids){
+  if(!ids.length) return '';
+  let id=5;
+  const effects=ids.map((spid,i)=>{
+    const node=i===0?'clickEffect':'afterEffect';
+    const delay=i===0?0:220;
+    const a=id++, b=id++, c=id++, d=id++;
+    return '<p:par><p:cTn id="'+a+'" presetID="10" presetClass="entr" presetSubtype="0" fill="hold" grpId="0" nodeType="'+node+'">'
+      +'<p:stCondLst><p:cond delay="'+delay+'"/></p:stCondLst><p:childTnLst>'
+      +'<p:set><p:cBhvr><p:cTn id="'+b+'" dur="1" fill="hold"><p:stCondLst><p:cond delay="0"/></p:stCondLst></p:cTn>'
+      +'<p:tgtEl><p:spTgt spid="'+spid+'"/></p:tgtEl><p:attrNameLst><p:attrName>style.visibility</p:attrName></p:attrNameLst></p:cBhvr>'
+      +'<p:to><p:strVal val="visible"/></p:to></p:set>'
+      +'<p:animEffect transition="in" filter="fade"><p:cBhvr><p:cTn id="'+c+'" dur="400"/>'
+      +'<p:tgtEl><p:spTgt spid="'+spid+'"/></p:tgtEl></p:cBhvr></p:animEffect>'
+      +'</p:childTnLst></p:cTn></p:par>';
+  }).join('');
+  return '<p:timing><p:tnLst><p:par><p:cTn id="1" dur="indefinite" restart="never" nodeType="tmRoot"><p:childTnLst>'
+    +'<p:seq concurrent="1" nextAc="seek"><p:cTn id="2" dur="indefinite" nodeType="mainSeq"><p:childTnLst>'
+    +'<p:par><p:cTn id="3" fill="hold"><p:stCondLst><p:cond delay="indefinite"/></p:stCondLst><p:childTnLst>'
+    +'<p:par><p:cTn id="4" fill="hold"><p:stCondLst><p:cond delay="0"/></p:stCondLst><p:childTnLst>'
+    +effects
+    +'</p:childTnLst></p:cTn></p:par>'
+    +'</p:childTnLst></p:cTn></p:par>'
+    +'</p:childTnLst></p:cTn></p:seq></p:childTnLst></p:cTn></p:par></p:tnLst></p:timing>';
+}
+async function animated(blob){
+  if(!window.JSZip) return blob;
+  const zip=await JSZip.loadAsync(blob);
+  const slides=Object.keys(zip.files).filter(f=>/^ppt\/slides\/slide\d+\.xml$/.test(f));
+  for(const f of slides){
+    let xml=await zip.file(f).async('string');
+    const ids=[];
+    const re=/<p:cNvPr id="(\d+)" name="(sheet|card-\d+)"/g; let mm;
+    while((mm=re.exec(xml))) ids.push(+mm[1]);
+    if(!ids.length) continue;
+    const add='<p:transition spd="med"><p:fade/></p:transition>'+timingXml(ids);
+    xml=xml.replace('</p:sld>',add+'</p:sld>');
+    zip.file(f,xml);
+  }
+  return zip.generateAsync({type:'blob',mimeType:'application/vnd.openxmlformats-officedocument.presentationml.presentation',compression:'DEFLATE'});
+}
+function saveBlob(blob,name){
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(blob); a.download=name;
+  document.body.appendChild(a); a.click();
+  setTimeout(()=>{ URL.revokeObjectURL(a.href); a.remove(); }, 4000);
+}
 async function download(m){
   const pptx=build(m);
-  await pptx.writeFile({fileName:fileName(m)});
-  return fileName(m);
+  const name=fileName(m);
+  let blob=await pptx.write({outputType:'blob'});
+  try{ blob=await animated(blob); }catch(e){ /* a deck without motion still opens */ }
+  saveBlob(blob,name);
+  return name;
 }
 
-window.MonthlyReportPptx=Object.assign(window.MonthlyReportPptx||{},{build,download,fileName,nonconformities,cars,comparison,read,analysisTrend,analysisSplit,analysisMatrix,analysisMovement,analysisRepeats,analysisAgeing,analysisByDept,analysisPhotos});
+window.MonthlyReportPptx=Object.assign(window.MonthlyReportPptx||{},{build,download,fileName,animated,timingXml,nonconformities,cars,comparison,read,analysisTrend,analysisSplit,analysisMatrix,analysisMovement,analysisRepeats,analysisAgeing,analysisByDept,analysisPhotos});
 })();
