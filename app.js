@@ -20,7 +20,7 @@ const T = {
 ar:{app:'نظام الأوديت',dash:'لوحة المتابعة',audits:'الأوديتات',cars:'الـ CAR',nc:'قايمة الـ NC',docs:'المستندات',iso:'ISO',pol:'Policies',sop:'SOPs',admin:'الإدارة',logout:'خروج',login:'دخول',signup:'حساب جديد',email:'الايميل',password:'الباسورد',fullname:'الاسم',
  loginSub:'سجل دخولك لمتابعة الأوديت',haveAcc:'عندي حساب',noAcc:'مفيش حساب؟ اعمل واحد',pendingT:'حسابك مستني الموافقة',pendingP:'مدير النظام لازم يحدد صلاحياتك (القسم والمكان). كلمه وهيفتحلك.',
  site:'المكان',dept:'القسم',allSites:'كل الأماكن',allDeps:'كل الأقسام',from:'من شهر',to:'إلى شهر',
- kAudits:'أوديتات',kPoints:'نقاط تم فحصها',kConf:'نسبة المطابقة',kNC:'عدم مطابقة',kOpen:'CAR مفتوحة',report:'تقرير الـCEO',plan:'Audit Plan',kOver:'CAR متأخرة',kMajor:'Major مفتوحة',
+ kAudits:'أوديتات',kPoints:'نقاط تم فحصها',kConf:'نسبة المطابقة',kNC:'عدم مطابقة',kOpen:'CAR مفتوحة',report:'تقرير الـCEO',plan:'Audit Plan',siteplan:'خطة المواقع',kOver:'CAR متأخرة',kMajor:'Major مفتوحة',
  confByDep:'نسبة المطابقة لكل قسم',perMonth:'النتايج لكل شهر',sitesCmp:'مقارنة الأماكن',topIso:'أكتر بنود ISO تكرارا في عدم المطابقة',overdueList:'الـ CAR المتأخرة',
  ncByDep:'عدم المطابقة لكل قسم (من إجمالي النقاط)',conforming:'مطابق',na:'N/A',minor:'Minor',major:'Major',ofi:'ملاحظة / فرصة تحسين',nonconf:'عدم مطابقة',
  none:'مفيش بيانات',newAudit:'أوديت جديد',date:'التاريخ',auditor:'الأوديتور',points:'النقاط',open:'مفتوح',closed:'مقفول',overdue:'متأخر',status:'الحالة',
@@ -38,7 +38,7 @@ ar:{app:'نظام الأوديت',dash:'لوحة المتابعة',audits:'ال�
 en:{app:'Audit System',dash:'Dashboard',audits:'Audits',cars:'CARs',nc:'NC list',admin:'Admin',docs:'Documents',iso:'ISO',pol:'Policies',sop:'SOPs',logout:'Sign out',login:'Sign in',signup:'Create account',email:'Email',password:'Password',fullname:'Full name',
  loginSub:'Sign in to follow your audits',haveAcc:'I have an account',noAcc:'No account? Create one',pendingT:'Your account is waiting for approval',pendingP:'The system owner must assign your access (department and site). Ask them to open it.',
  site:'Site',dept:'Department',allSites:'All sites',allDeps:'All departments',from:'From month',to:'To month',
- report:'CEO report',plan:'Audit Plan',kAudits:'Audits',kPoints:'Points checked',kConf:'Conformity',kNC:'Nonconformities',kOpen:'Open CARs',kOver:'Overdue CARs',kMajor:'Open Majors',
+ report:'CEO report',plan:'Audit Plan',siteplan:'Site plan',kAudits:'Audits',kPoints:'Points checked',kConf:'Conformity',kNC:'Nonconformities',kOpen:'Open CARs',kOver:'Overdue CARs',kMajor:'Open Majors',
  confByDep:'Conformity by department',perMonth:'Results per month',sitesCmp:'Site comparison',topIso:'Most repeated ISO points in nonconformities',overdueList:'Overdue CARs',
  ncByDep:'Nonconformities by department (of points checked)',conforming:'Conforming',na:'N/A',minor:'Minor',major:'Major',ofi:'Observation / OFI',nonconf:'Nonconformity',
  none:'No data',newAudit:'New audit',date:'Date',auditor:'Auditor',points:'Points',open:'Open',closed:'Closed',overdue:'Overdue',status:'Status',
@@ -291,7 +291,7 @@ const pct=(a,b)=>b?Math.round(a*100/b):null;
 
 /* ---------------- views ---------------- */
 function layout(inner){
-  const links=[['#/dash','dash'],['#/audits','audits'],['#/reports','reports'],['#/plan','plan'],['#/cars','cars'],['#/nc','nc'],['#/iso','iso'],...(DOCS_ON?[['#/docs','docs']]:[]),['#/pol','pol'],['#/sop','sop'],/* CEO report hidden for now: ['#/ceo','report'] */]; if(role()==='owner') links.push(['#/admin','admin']);
+  const links=[['#/dash','dash'],['#/audits','audits'],['#/reports','reports'],['#/plan','plan'],['#/siteplan','siteplan'],['#/cars','cars'],['#/nc','nc'],['#/iso','iso'],...(DOCS_ON?[['#/docs','docs']]:[]),['#/pol','pol'],['#/sop','sop'],/* CEO report hidden for now: ['#/ceo','report'] */]; if(role()==='owner') links.push(['#/admin','admin']);
   const cur=S.route.split('/')[1]||'dash';
   const demo = CFG.mode==='demo' ? `<div class="demo-bar">${t('demo')} <select id="demoRole">${DB.demoProfiles().map(p=>`<option value="${p.id}" ${p.id===S.user.id?'selected':''}>${esc(p.full_name)} (${esc(p.role)})</option>`).join('')}</select></div>`:'';
   return demo+`<style>
@@ -1434,6 +1434,10 @@ function procPlanHtml(y,f){
   const sites=scopedSites().filter(x=>x.process_mode&&(!f.site||x.id==f.site)); if(!sites.length) return '';
   return sites.map(s=>{
     const ds=D().departments.filter(d=>d.kind==='process'&&depAt(d,s.id)).sort((a,b)=>(a.sort||0)-(b.sort||0)); if(!ds.length) return '';
+    /* a site with no plan row and no audit in this year has nothing to print: no empty paper */
+    const pids=new Set(ds.map(d=>d.id));
+    const anyRow=(D().process_plan||[]).some(r=>r.site_id===s.id&&+r.year===+y&&pids.has(r.department_id)) || D().audits.some(a=>a.site_id===s.id&&pids.has(a.department_id)&&String(a.audit_date).slice(0,4)===String(y));
+    if(!anyRow) return '';
     const rec=(sid,did,m)=>(D().process_plan||[]).find(r=>r.site_id===sid&&r.department_id===did&&r.year===y&&r.month===m);
     const rows=ds.map((d,i)=>{ const pts=/galleria/i.test(s.name)?[]:String(d.template||'').split(/\r?\n/).map(x=>x.trim()).filter(x=>x&&x[0]!=='#');
       return `<tr><td class="ppsn">${i+1}</td><td class="ppname"><b>${esc(d.name)}</b><ul>${pts.map(p=>`<li>${esc(p)}</li>`).join('')}</ul></td>${MON3.map((m,k)=>{ const r=rec(s.id,d.id,k+1); const man=r?r.status:''; const ym=y+'-'+String(k+1).padStart(2,'0'); const au=D().audits.some(a=>a.site_id===s.id&&a.department_id===d.id&&a.audit_date.slice(0,7)===ym); let eff=man, auto=''; if(!man&&au){ eff='done'; auto='Done (audited)'; } else if((man==='planned'||man==='inprogress')&&monthEnd(ym+'-01')<today()){ eff='overdue'; } const opts=`<option value="" ${man?'':'selected'}>${auto||'-'}</option>`+PP_ST.map(x=>`<option value="${x[0]}" ${man===x[0]?'selected':''}>${x[1]}</option>`).join(''); const lab=eff==='overdue'?'Overdue':((PP_ST.find(x=>x[0]===eff)||[0,''])[1]); return `<td class="ppc">${canPlan()?`<select class="ppb ${eff?'pp-'+eff:''}" data-pps="${s.id}|${d.id}|${y}|${k+1}" title="${esc(d.name)} - ${m}${eff==='overdue'?' (overdue: planned month has passed)':''}">${opts}</select>`:`<span class="ppb ${eff?'pp-'+eff:''}">${lab}</span>`}</td>`; }).join('')}</tr>`; }).join('');
@@ -1461,8 +1465,10 @@ function planView(){
   <span class="grow"></span>${planLegend()}</div></div>`;
   const qh=[1,2,3,4].map(q=>{const st=planStats(y,q,pairs), p=st.total?pct(st.done,st.total):0;
     return `<th class="qhead${st.total?'':' off'}">Q${q} ${y}<small>${st.total?`${st.done}/${st.total} audited`:'not tracked'}</small>${st.overdue?`<small class="od">${st.overdue} overdue</small>`:''}<div class="qbar"><i style="width:${p}%"></i></div></th>`;}).join('');
+  const yearWork=(sid,did)=>D().audits.some(a=>a.site_id===sid&&a.department_id===did&&String(a.audit_date).slice(0,4)===String(y))
+    || (D().audit_plan||[]).some(r=>r.site_id===sid&&r.department_id===did&&+r.year===+y);
   const rows=sites.filter(x=>!x.process_mode).map(s=>{
-    const sds=deps.filter(d=>depAt(d,s.id)); if(!sds.length) return '';
+    const sds=deps.filter(d=>depAt(d,s.id)&&yearWork(s.id,d.id)); if(!sds.length) return '';
     const doneDeps=sds.filter(d=>[1,2,3,4].some(q=>planCellState(s.id,d.id,y,q).st==='done')).length;
     const p=pct(doneDeps,sds.length);
     return `<tr class="sitehead"><td colspan="5"><div class="sb"><b>${esc(s.name)}</b><span>${doneDeps} of ${sds.length} departments audited in ${y}${p===100?' · complete':''}</span></div></td></tr>`+
@@ -1472,7 +1478,7 @@ function planView(){
   if(ppH){ const yy=planYearRange(y,cq.y);
     return layout(`<div class="spread"><h1>${t('plan')}</h1><div class="row noprint"><label class="f" style="max-width:120px">Year<select data-py="1">${yy.map(v=>`<option ${v===y?'selected':''}>${v}</option>`).join('')}</select></label><button class="btn sec" data-a="print">Print / Save PDF</button></div></div><p class="s noprint" style="color:var(--mut);margin-top:0;max-width:760px">One row per process, one box per month. ${canPlan()?'Pick the status in each month box. Colors: Planned blue, InProgress amber, Done green, Postponed purple, Cancelled grey, Overdue red.':''}</p>${ppH}${rows?`<div class="card"><div class="scroll"><table class="t plan"><thead><tr><th class="depcol">${t('dept')}</th>${qh}</tr></thead><tbody>${rows}</tbody></table></div></div>`:''}<div class="err">${esc(S.err)}</div>`); }
   return layout(`<h1>${t('plan')}</h1><p class="s" style="color:var(--mut);margin-top:0;max-width:760px">One row per department, one column per quarter. ${canPlan()?'Pick the planned month in a quarter and it shows there; once the audit is entered, the day it was done replaces it.':''} Each site has its own tracking start quarter, set in Admin.</p>${bar}
-  <div class="card"><div class="scroll"><table class="t plan"><thead><tr><th class="depcol">${t('dept')}</th>${qh}</tr></thead><tbody>${rows||`<tr><td colspan="5" class="empty">${t('none')}</td></tr>`}</tbody></table></div></div><div class="err">${esc(S.err)}</div>`);
+  ${rows?`<div class="card"><div class="scroll"><table class="t plan"><thead><tr><th class="depcol">${t('dept')}</th>${qh}</tr></thead><tbody>${rows}</tbody></table></div></div>`:(ppH?'':'<div class="card"><div class="empty">No plan rows for '+y+' yet. Pick another year above, or set the months in the process plan.</div></div>')}<div class="err">${esc(S.err)}</div>`);
 }
 
 function adminView(){
@@ -1679,6 +1685,226 @@ function ceoView(){
   <div class="card"><h2>Overdue CARs</h2><div class="scroll">${lateHtml}</div></div>`);
 }
 
+/* ---------------- plan by site: one site at a time, with what is due ---------------- */
+const SP_SITE_KEY='audit_siteplan_site';
+const SP_ST=[['planned','Planned'],['inprogress','InProgress'],['done','Done'],['postponed','Postponed'],['cancelled','Cancelled']];
+const SP_COL={planned:['#e8f0fe','#2563eb','#3b82f6'],inprogress:['#fdf1d9','#96650a','#e8a317'],done:['#dff3e8','#17794b','#1f9d62'],
+  postponed:['#efeafc','#6b4fc4','#8b6fd1'],cancelled:['#eef1f2','#5d7078','#8a9ba2'],overdue:['#fbe0e0','#b32d2d','#d64545']};
+const SP_CSS=`
+.sp-pick{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;margin:0 0 14px}
+.sp-site{background:#fff;border:1px solid var(--line);border-radius:14px;padding:12px 14px;cursor:pointer;box-shadow:0 1px 2px rgba(15,61,76,.04);transition:box-shadow .15s,transform .15s}
+.sp-site:hover{transform:translateY(-1px);box-shadow:0 8px 22px rgba(15,61,76,.10)}
+.sp-site.on{border-color:var(--pri);box-shadow:0 0 0 2px rgba(15,61,76,.13),0 10px 24px rgba(15,61,76,.10)}
+.sp-srow{display:flex;align-items:center;gap:9px;margin-bottom:6px;min-height:30px}
+.sp-logo{height:26px;max-width:58px;object-fit:contain;border-radius:5px;background:#fff}
+.sp-srow b{font-size:13.5px;line-height:1.2}
+.sp-cur{font-style:normal;font-size:9px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;color:#fff;background:var(--pri);border-radius:99px;padding:1px 6px;vertical-align:1px}
+.sp-num{font-size:11.5px;color:var(--mut);margin-bottom:7px}
+.sp-num b{font-size:11.5px;color:var(--ink)}
+.sp-car{display:inline-block;font-size:10.5px;font-weight:700;border-radius:99px;padding:2px 8px}
+.sp-car.bad{background:#fbe0e0;color:#b32d2d}.sp-car.warn{background:#fdf1d9;color:#96650a}.sp-car.ok{background:#dff3e8;color:#17794b}
+.sp-hero{background:linear-gradient(135deg,#0f3d4c 0%,#12505f 62%,#14676e 100%);color:#fff;border-radius:18px;padding:18px 22px;display:grid;grid-template-columns:minmax(0,1fr) 290px;gap:26px;margin-bottom:14px;box-shadow:0 10px 30px rgba(15,61,76,.18)}
+.sp-eyebrow{font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:#8fd0c4;font-weight:700}
+.sp-hero h2{font-size:25px;margin:3px 0 3px;letter-spacing:-.4px;color:#fff}
+.sp-hero p{margin:0 0 10px;color:#bcd8dc;font-size:12.5px;max-width:640px}
+.sp-hgrid{display:grid;grid-template-columns:1fr 1fr;gap:0 22px}
+.sp-hrow{display:flex;align-items:center;gap:9px;padding:7px 0;border-top:1px solid rgba(255,255,255,.12)}
+.sp-hname{flex:1;font-weight:600;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sp-hpts{font-size:10.5px;color:#9dc2c8;white-space:nowrap}
+.sp-hbtn{background:#fff;color:#0f3d4c;border:0;border-radius:7px;padding:4px 9px;font:600 12px Inter;cursor:pointer}
+.sp-hright{border-inline-start:1px solid rgba(255,255,255,.15);padding-inline-start:22px;display:flex;flex-direction:column;justify-content:center;gap:5px}
+.sp-hbig{font-size:32px;font-weight:700;letter-spacing:-1px;line-height:1}
+.sp-hbig s{font-size:15px;font-weight:600;color:#a8c9ce;text-decoration:none}
+.sp-hlbl{font-size:11.5px;color:#a8c9ce}
+.sp-hbar{height:6px;border-radius:99px;background:rgba(255,255,255,.16);overflow:hidden;margin:5px 0 4px}
+.sp-hbar i{display:block;height:100%;background:#5fd3bd}
+.sp-hsep{height:1px;background:rgba(255,255,255,.15);margin:8px 0}
+.sp-count{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));margin-bottom:12px;overflow:hidden}
+.sp-cnt{padding:12px 14px;border-inline-end:1px solid var(--line);display:flex;flex-direction:column;gap:1px}
+.sp-cnt:last-child{border-inline-end:0}
+.sp-cnt i{width:8px;height:8px;border-radius:99px;display:block;margin-bottom:4px}
+.sp-cnt b{font-size:20px;letter-spacing:-.4px;line-height:1}
+.sp-cnt span{font-size:11.5px;color:var(--mut)}
+.sp-strip{display:flex;align-items:center;gap:16px;padding:11px 18px;margin-bottom:14px;font-size:12.5px;flex-wrap:wrap}
+.sp-st{display:flex;align-items:center;gap:8px}
+.sp-st b{font-size:13px;letter-spacing:-.1px}
+.sp-ic{width:16px;height:16px;border-radius:99px;display:grid;place-items:center;font-size:10px;font-weight:700}
+.sp-ic.ok{background:#dff3e8;color:#17794b}.sp-ic.warn{background:#fdf1d9;color:#96650a}.sp-ic.bad{background:#fbe0e0;color:#b32d2d}
+.sp-sep{width:1px;height:22px;background:var(--line)}
+.sp-grp{margin-inline-start:auto;color:var(--mut);font-size:11.5px}
+.sp-ph{display:flex;justify-content:space-between;align-items:center;padding:14px 18px;border-bottom:1px solid var(--line);gap:10px;flex-wrap:wrap}
+.sp-ph b{font-size:14.5px}
+.sp-ph span{font-size:11.5px;color:var(--mut)}
+.sp-chip{display:inline-flex;align-items:center;gap:6px;padding:3px 9px 3px 8px;border-radius:99px;font-size:11.5px;font-weight:600;white-space:nowrap;line-height:1.35}
+.sp-chip i{width:6px;height:6px;border-radius:99px;display:inline-block}
+.sp-board{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;padding:14px 16px 16px}
+.sp-q{border:1px solid var(--line);border-radius:14px;padding:12px;background:#fdfefe}
+.sp-q.now{border-color:#9ad8cb;background:#f7fdfc;box-shadow:0 0 0 3px rgba(20,163,139,.09)}
+.sp-qh{display:flex;justify-content:space-between;align-items:baseline;padding:0 2px 9px;border-bottom:1px solid #eef2f3;margin-bottom:9px}
+.sp-qh b{font-size:14px}
+.sp-qh span{font-size:10.5px;color:var(--mut);font-weight:600}
+.sp-vh{display:flex;align-items:center;gap:7px;margin-bottom:5px}
+.sp-vh span{font:700 10.5px Inter;letter-spacing:.07em;text-transform:uppercase;color:#5d7078}
+.sp-vnext{font-style:normal;font-size:9px;font-weight:700;letter-spacing:.07em;color:#0d7f6d;background:#dff3ee;border-radius:99px;padding:1px 6px}
+.sp-q.now .sp-vh span{color:#0d7f6d}
+.sp-row{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:5px 0;border-top:1px dashed #eef2f3}
+.sp-row:first-of-type{border-top:0}
+.sp-row span.n{font-size:12.5px;font-weight:500}
+.sp-months{display:grid;grid-template-columns:1fr 1fr;gap:12px;padding:14px 16px 16px}
+.sp-mb{border:1px solid var(--line);border-radius:12px;padding:10px 12px 8px;background:#fdfefe;margin-bottom:10px}
+.sp-mb.next{border-color:#9ad8cb;background:#f7fdfc;box-shadow:0 0 0 3px rgba(20,163,139,.09)}
+.sp-mh{display:flex;align-items:center;gap:7px;margin-bottom:7px}
+.sp-mh span{font:700 11.5px Inter;letter-spacing:.08em;text-transform:uppercase;color:#3f5a63}
+.sp-mh em{font-style:normal;font-size:9.5px;font-weight:700;letter-spacing:.08em;color:#0d7f6d;background:#dff3ee;border-radius:99px;padding:1px 6px}
+.sp-mh b{margin-inline-start:auto;font-size:11px;color:var(--mut);background:#eef2f3;border-radius:99px;padding:1px 7px;font-weight:600}
+.sp-empty{font-size:11.5px;color:#9aabb1;padding:3px 0 2px}
+@media(max-width:900px){.sp-pick{grid-template-columns:repeat(2,minmax(0,1fr))}.sp-hero{grid-template-columns:1fr}.sp-hright{border:0;padding:0;border-top:1px solid rgba(255,255,255,.15);padding-top:12px}.sp-board{grid-template-columns:repeat(2,minmax(0,1fr))}.sp-months{grid-template-columns:1fr}.sp-count{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:560px){.sp-pick{grid-template-columns:1fr}.sp-board{grid-template-columns:1fr}.sp-hgrid{grid-template-columns:1fr}}
+@media print{.sp-pick{display:none}.sp-hero{background:#0f3d4c!important;-webkit-print-color-adjust:exact;print-color-adjust:exact}.sp-chip,.sp-strip,.sp-car{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
+`;
+function spChip(st){
+  const c=SP_COL[st]||SP_COL.planned;
+  const w=st==='overdue'?'Overdue':((SP_ST.find(x=>x[0]===st)||[0,'Planned'])[1]);
+  return `<span class="sp-chip" style="background:${c[0]};color:${c[1]}"><i style="background:${c[2]}"></i>${w}</span>`;
+}
+function spLegend(){ return ['planned','inprogress','done','postponed','cancelled','overdue'].map(spChip).join(''); }
+function spPlanSites(){ return scopedSites().filter(s=>s.process_mode); }
+function spData(siteId,year){
+  const ds=D().departments.filter(d=>d.kind==='process'&&depAt(d,siteId)).sort((a,b)=>(a.sort||0)-(b.sort||0));
+  const bym={}; for(let m=1;m<=12;m++) bym[m]=[];
+  ds.forEach(d=>{ for(let m=1;m<=12;m++){ const st=ppEff(siteId,d.id,year,m); if(st) bym[m].push({d,st}); } });
+  let total=0,done=0,over=0;
+  for(let m=1;m<=12;m++) bym[m].forEach(x=>{ total++; if(x.st==='done')done++; if(x.st==='overdue')over++; });
+  const months=[]; for(let m=1;m<=12;m++) if(bym[m].length) months.push(m);
+  return {ds,bym,total,done,over,months,visit:(months.length>0&&months.length<=4)};
+}
+function spNextMonth(bym,year){
+  const t0=today(), cy=+t0.slice(0,4), cm=+t0.slice(5,7);
+  const open=m=>bym[m].filter(x=>x.st!=='done'&&x.st!=='cancelled');
+  for(let m=1;m<=12;m++){ if(!open(m).length) continue; if(year>cy||(year===cy&&m>=cm)) return m; }
+  for(let m=1;m<=12;m++){ if(open(m).length) return m; }
+  return 0;
+}
+function spDue30(bym,year){
+  const d0=new Date(today()+'T00:00:00'), d1=new Date(d0.getTime()+30*86400000); let n=0;
+  for(let m=1;m<=12;m++){ const a=new Date(year,m-1,1), b=new Date(year,m,1); if(a<d1&&b>d0) n+=bym[m].filter(x=>x.st!=='done'&&x.st!=='cancelled').length; }
+  return n;
+}
+function spCars(siteId){ const cs=D().cars.filter(c=>c.site_id===siteId); return {open:cs.filter(c=>c.status==='open').length,closed:cs.filter(c=>c.status==='closed').length}; }
+function spLastRound(siteId){
+  const as=D().audits.filter(a=>a.site_id===siteId).map(a=>a.audit_date).sort();
+  return as.length?{date:as[as.length-1],n:as.filter(d=>d===as[as.length-1]).length}:null;
+}
+function spPickSite(){
+  let saved=0; try{ saved=+localStorage.getItem(SP_SITE_KEY)||0; }catch(e){}
+  const list=spPlanSites();
+  if(saved&&list.some(s=>s.id===saved)) return saved;
+  const y=S.planYear||planYearOpen();
+  const withRows=list.filter(s=>spData(s.id,y).total>0);
+  return (withRows[0]||list[0]||{}).id||0;
+}
+function spSiteCard(s,siteId,year,openMax){
+  const d=spData(s.id,year), nm=spNextMonth(d.bym,year), cars=spCars(s.id);
+  const on=s.id===siteId?' on':'';
+  const tag='';
+  const cls=cars.open>=10?'bad':(cars.open?'warn':'ok');
+  const carTxt=cars.open?(cars.open+' open CAR'+(cars.open===1?'s':'')):'no open CARs';
+  return `<div class="sp-site${on}" data-a="spsite" data-id="${s.id}">
+    <div class="sp-srow"><img class="sp-logo" src="${s.logo||LOGO}" alt=""><b>${esc(s.name)}${tag}</b></div>
+    <div class="sp-num">${d.total} audit${d.total===1?'':'s'} &middot; <b>${nm?d.bym[nm].length+' in '+MON3[nm-1]:'none due'}</b></div>
+    <span class="sp-car ${cls}">${carTxt}</span></div>`;
+}
+function sitePlanView(){
+  const year=S.planYear||planYearOpen(), cq=qOf(today());
+  const list=spPlanSites();
+  if(!list.length) return layout(`<h1>${t('siteplan')}</h1><div class="card"><div class="empty">No site is set to the process plan yet.</div></div>`);
+  const siteId=spPickSite(), site=list.find(s=>s.id===siteId)||list[0];
+  const d=spData(site.id,year), nm=spNextMonth(d.bym,year), cars=spCars(site.id), last=spLastRound(site.id);
+  const openMax=Math.max.apply(null,list.map(s=>spCars(s.id).open).concat([0]));
+  const due=spDue30(d.bym,year);
+  /* group totals for the strip */
+  let gOver=0,gDue=0; list.forEach(s=>{ const dd=spData(s.id,year); gOver+=dd.over; gDue+=spDue30(dd.bym,year); });
+  /* counters */
+  const cnt={planned:0,inprogress:0,done:0,postponed:0,cancelled:0,overdue:0};
+  for(let m=1;m<=12;m++) d.bym[m].forEach(x=>{ cnt[x.st]=(cnt[x.st]||0)+1; });
+  const counters=['planned','inprogress','done','postponed','cancelled','overdue'].map(k=>
+    `<div class="sp-cnt"><i style="background:${SP_COL[k][2]}"></i><b>${cnt[k]||0}</b><span>${k==='overdue'?'Overdue':(SP_ST.find(x=>x[0]===k)||[0,k])[1]}</span></div>`).join('');
+  /* hero */
+  const items=nm?d.bym[nm]:[];
+  let ctx='No audits recorded at this site yet.';
+  if(cars.open) ctx=`${cars.open} CAR${cars.open===1?'':'s'} still open${cars.open===openMax&&openMax>0?' - the heaviest of the '+list.length+' sites':''}.`;
+  else if(cars.closed) ctx=`All ${cars.closed} CARs from the last round are closed.`;
+  else if(last) ctx=`Last round: ${last.n} audit${last.n===1?'':'s'} on ${fmt(last.date)}.`;
+  const rows=items.map(x=>`<div class="sp-hrow"><div class="sp-hname">${esc(x.d.name)}</div><span class="sp-hpts">${(()=>{const n=(x.d.template||'').split(/\r?\n/).filter(l=>l.trim()&&l.trim()[0]!=='#').length;return n?n+' points':'';})()}</span><button class="sp-hbtn" data-a="spstart" data-site="${site.id}" data-dep="${x.d.id}">Start audit</button></div>`).join('');
+  const visitsDone=d.months.filter(m=>d.bym[m].every(x=>x.st==='done')).length;
+  const heroRight=`<div class="sp-hbig">${d.done} <s>/ ${d.total}</s></div>
+    <div class="sp-hlbl">audits done in ${year}</div>
+    <div class="sp-hbar"><i style="width:${d.total?Math.round(100*d.done/d.total):0}%"></i></div>
+    <div class="sp-hlbl">${d.visit?(visitsDone+' of '+d.months.length+' visits done'):(visitsDone+' of 12 months done')}</div>
+    <div class="sp-hsep"></div>
+    <div class="sp-hlbl" style="color:#fff;font-size:13px;font-weight:600">${cars.open} CARs open &middot; ${cars.closed} closed</div>
+    <div class="sp-hlbl">${last?('last round: '+last.n+' audit'+(last.n===1?'':'s')+', '+fmt(last.date)):'no audits recorded yet'}</div>`;
+  /* strip */
+  const overItems=[]; for(let m=1;m<=12;m++) d.bym[m].forEach(x=>{ if(x.st==='overdue') overItems.push(x.d.name+' ('+MON3[m-1]+')'); });
+  const overHtml=overItems.length
+    ? `<div class="sp-st"><span class="sp-ic bad">!</span><b>${overItems.length} overdue</b><span style="color:var(--mut)">${esc(overItems.slice(0,2).join(', '))}${overItems.length>2?' +'+(overItems.length-2)+' more':''}</span></div>`
+    : `<div class="sp-st"><span class="sp-ic ok">&#10003;</span><b>Nothing overdue</b><span style="color:var(--mut)">no audit has passed its month</span></div>`;
+  const dueHtml=due
+    ? `<div class="sp-st"><span class="sp-ic warn">!</span><b>${due} audit${due===1?'':'s'} due in the next 30 days</b><span style="color:var(--mut)">${MONTHS[nm-1]} ${year} &middot; ${esc(items.slice(0,2).map(x=>x.d.name).join(', '))}${items.length>2?' +'+(items.length-2)+' more':''}</span></div>`
+    : `<div class="sp-st"><span class="sp-ic ok">&#10003;</span><b>Nothing due in the next 30 days</b><span style="color:var(--mut)">next: ${nm?(MONTHS[nm-1]+' '+year):'nothing left this year'}</span></div>`;
+  /* plan body */
+  let body='', title='', sub='';
+  if(!d.total){
+    body=`<div style="padding:18px"><div class="empty">No plan rows for ${year} at this site yet. Set them on the <a href="#/plan">Audit Plan</a> page.</div></div>`;
+    title=`${year} plan`; sub='';
+  } else if(d.visit){
+    let cols='';
+    for(let q=0;q<4;q++){
+      const qm=d.months.filter(m=>Math.floor((m-1)/3)===q);
+      let inner='';
+      qm.forEach(m=>{
+        const nxt=(m===nm);
+        inner+=`<div class="sp-vh"><span>Visit &middot; ${MONTHS[m-1]}</span>${nxt?'<em class="sp-vnext">NEXT</em>':''}</div>`+
+          d.bym[m].map(x=>`<div class="sp-row"><span class="n">${esc(x.d.name)}</span>${spChip(x.st)}</div>`).join('');
+      });
+      const nq=qm.reduce((s,m)=>s+d.bym[m].length,0);
+      const isNow=nm&&Math.floor((nm-1)/3)===q;
+      cols+=`<div class="sp-q${isNow?' now':''}"><div class="sp-qh"><b>Q${q+1} ${year}</b><span>${qm.length} visit${qm.length===1?'':'s'} &middot; ${nq} audits</span></div>${inner||'<div class="sp-empty">No visit this quarter</div>'}</div>`;
+    }
+    body=`<div class="sp-board">${cols}</div>`;
+    title=`${year} visit calendar`; sub=`${d.ds.length} processes &middot; ${d.months.length} visits &middot; every process at each visit`;
+  } else {
+    const mb=m=>{
+      const items2=d.bym[m], nxt=(m===nm);
+      const inner=items2.length?items2.map(x=>`<div class="sp-row"><span class="n">${esc(x.d.name)}</span>${spChip(x.st)}</div>`).join(''):'<div class="sp-empty">No audits planned</div>';
+      return `<div class="sp-mb${nxt?' next':''}"><div class="sp-mh"><span>${MONTHS[m-1]}</span>${nxt?'<em>NEXT</em>':''}<b>${items2.length}</b></div>${inner}</div>`;
+    };
+    let L='',R=''; for(let m=1;m<=6;m++) L+=mb(m); for(let m=7;m<=12;m++) R+=mb(m);
+    body=`<div class="sp-months"><div>${L}</div><div>${R}</div></div>`;
+    title=`${year} plan by month`; sub=`${d.ds.length} processes &middot; ${d.total} audits across the year`;
+  }
+  const pick=list.map(s=>spSiteCard(s,site.id,year,openMax)).join('');
+  return layout(`<style>${SP_CSS}</style>
+  <div class="spread"><div><div class="s" style="color:var(--mut);letter-spacing:.09em;text-transform:uppercase;font-weight:600;font-size:11.5px">${t('siteplan')} &middot; ${year}</div><h1>${esc(site.name)}</h1>
+    <p class="s" style="color:var(--mut);margin:0">${d.visit?('Annual Internal Audit Plan '+year+' &middot; '+d.ds.length+' processes &middot; '+d.months.length+' visits &middot; '+d.total+' audits'):('Annual Internal Audit Plan '+year+' &middot; '+d.ds.length+' processes &middot; '+d.total+' audits across the year')}</p></div>
+    <div class="row noprint" style="align-items:center"><label class="f" style="max-width:110px">Year<select data-spy="1">${planYearRange(year,cq.y).map(v=>`<option ${v===year?'selected':''}>${v}</option>`).join('')}</select></label>
+    <button class="btn sec" data-a="print">Print / PDF</button>${canAudit()?`<a class="btn acc" href="#/audit/new">+ ${t('newAudit')}</a>`:''}</div></div>
+  <div class="sp-pick noprint">${pick}</div>
+  <div class="sp-hero">
+    <div>
+      <div class="sp-eyebrow">${esc(site.name)} &middot; ${d.visit?'next visit':'next audits'}</div>
+      <h2>${nm?(MONTHS[nm-1]+' '+year+' - '+items.length+' audit'+(items.length===1?'':'s')+' to run'):'Nothing left to run in '+year}</h2>
+      <p>${esc(ctx)}</p>
+      <div class="sp-hgrid">${rows||'<div class="sp-hrow"><div class="sp-hname" style="color:#bcd8dc">No audit left in this year</div></div>'}</div>
+    </div>
+    <div class="sp-hright">${heroRight}</div>
+  </div>
+  <div class="card sp-count">${counters}</div>
+  <div class="card sp-strip">${overHtml}<div class="sp-sep"></div>${dueHtml}<div class="sp-grp">All ${list.length} sites: ${gOver} overdue &middot; ${gDue} due in the next 30 days</div></div>
+  <div class="card"><div class="sp-ph"><div><b>${title}</b> <span style="margin-inline-start:6px">${sub}</span></div><div class="legend" style="margin:0">${spLegend()}</div></div>${body}</div>
+  <div class="err">${esc(S.err)}</div>`);
+}
+
 /* ---------------- router / render ---------------- */
 function view(){
   if(!S.user) return loginView();
@@ -1690,6 +1916,7 @@ function view(){
     case 'reports': return reportsView();
     case 'audit': return auditFormView(b||'new');
     case 'plan': return planView();
+    case 'siteplan': return sitePlanView();
     case 'cars': return carsView();
     case 'car': return carView(b);
     case 'docs': if(S.docs==null){ loadDocs().then(r=>{render();}).catch(e=>{S.docs={docs:[],vers:[]};S.docFolders=S.docFolders||[];S.err=e.message;render();}); return layout(`<h1>${t('docs')}</h1><div class="empty">…</div>`); } return b?docDetail(+b):docsView();
@@ -2417,6 +2644,8 @@ document.addEventListener('click',async e=>{
   else if(a==='print'){ window.print(); }
   else if(a==='picktoggle'){ S.pickOpen=!S.pickOpen; render(); }
   else if(a==='ncsite'){ S.filters.site=el.dataset.v||''; render(); }
+  else if(a==='spsite'){ const id=+el.dataset.id; if(id){ try{ localStorage.setItem(SP_SITE_KEY,String(id)); }catch(_){} S.err=''; render(); } }
+  else if(a==='spstart'){ S.filters.site=String(el.dataset.site||''); S.filters.dep=String(el.dataset.dep||''); S.draft=null; location.hash='#/audit/new'; return; }
   else if(a==='secall'){ setAllSections(true); }
   else if(a==='secnone'){ setAllSections(false); }
   else if(a==='reppdf'){ try{ window.MonthlyReportPrint.printReport(reportModel()); }catch(er){ S.err=er.message; render(); } }
@@ -2583,6 +2812,7 @@ document.addEventListener('change',e=>{
   if(el.dataset.pq){ S.planQ=+el.value; render(); return; }
   if(el.dataset.pps){ const [sid,did,y,m]=el.dataset.pps.split('|').map(Number); const nx=el.value; (async()=>{ try{ const rec=(D().process_plan||[]).find(r=>r.site_id===sid&&r.department_id===did&&r.year===y&&r.month===m); if(rec&&!nx) await DB.remove('process_plan',rec.id); else if(rec) await DB.update('process_plan',rec.id,{status:nx}); else if(nx) await DB.insert('process_plan',{site_id:sid,department_id:did,year:y,month:m,status:nx}); await reload(); S.err=''; }catch(er){S.err=er.message;} render(); })(); return; }
   if(el.dataset.py){ S.planYear=+el.value; planYearSave(S.planYear); render(); return; }
+  if(el.dataset.spy){ S.planYear=+el.value; planYearSave(S.planYear); render(); return; }
   if(el.dataset.plan){ const [sid,did,y,q]=el.dataset.plan.split('|').map(Number); const v=el.value; (async()=>{ try{ const rec=(D().audit_plan||[]).find(r=>r.site_id===sid&&r.department_id===did&&r.year===y&&r.quarter===q); if(v&&(v<qStart(y,q)||v>qEnd(y,q))){ S.err='The date must be inside Q'+q+' '+y; render(); return; } if(rec&&!v) await DB.remove('audit_plan',rec.id); else if(rec) await DB.update('audit_plan',rec.id,{planned_date:v}); else if(v) await DB.insert('audit_plan',{site_id:sid,department_id:did,year:y,quarter:q,planned_date:v}); await reload(); S.err=''; toast(t('saved')); render(); }catch(er){S.err=er.message;render();} })(); return; }
   if(el.dataset.photo!=null&&el.files&&el.files.length){ const i=+el.dataset.photo; (async()=>{ const arr=[]; for(const f of el.files){ try{ arr.push(await readPhoto(f)); }catch(_){} } const r=S.draft&&S.draft.rows[i]; if(r){ r.photos=(r.photos||[]).concat(arr); render(); } })(); return; }
   if(el.dataset.logo&&el.files&&el.files[0]){ const id=el.dataset.logo, fr=new FileReader(); fr.onload=()=>{ const im=new Image(); im.onload=()=>{ const h=Math.min(120,im.height), w=Math.round(im.width*h/im.height), c=document.createElement('canvas'); c.width=w; c.height=h; const x=c.getContext('2d'); x.fillStyle='#fff'; x.fillRect(0,0,w,h); x.drawImage(im,0,0,w,h); const u=c.toDataURL('image/png'); (S.logoDraft=S.logoDraft||{})[id]=u; const pv=document.getElementById('lp'+id); if(pv) pv.src=u; }; im.src=fr.result; }; fr.readAsDataURL(el.files[0]); return; }
