@@ -664,7 +664,8 @@ function printReport(m){
   const wasTitle=document.title;
   const name='Monthly Audit Report - '+m.period.label;
   document.title=name;
-  const restore=()=>{ document.title=wasTitle; window.removeEventListener('afterprint',restore); };
+  document.body.classList.add('rp-print');
+  const restore=()=>{ document.title=wasTitle; document.body.classList.remove('rp-print'); window.removeEventListener('afterprint',restore); };
   window.addEventListener('afterprint',restore);
   setTimeout(()=>{ try{ window.print(); }catch(e){} setTimeout(restore,60000); },60);
 }

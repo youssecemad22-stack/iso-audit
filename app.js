@@ -1114,7 +1114,6 @@ function auditFormView(id){
   <label class="f">${t('auditor')}<input data-d="auditor_name" value="${esc(d.auditor_name)}" ${ro?'disabled':''}></label></div></div>`;
   const rows=d.rows.map((r,i)=>r.tpl?tplRowHtml(r,i,ro,d.rows[i-1]):`<div class="fr"><div class="head"><span>#${i+1} ${r.car_no?`<span class="badge b-open" dir="ltr">${esc(r.car_no)}</span>`:''}</span>${ro?'':`<button class="btn sm sec" data-a="rmrow" data-i="${i}">${t('remove')}</button>`}</div>
   <div class="g"><label class="f w2">${t('auditPoint')}<textarea data-r="${i}" data-k="audit_point" ${ro?'disabled':''}>${esc(r.audit_point)}</textarea></label>
-  <label class="f">${t('isoRefs')}<input data-r="${i}" data-k="iso_refs" value="${esc(r.iso_refs)}" placeholder="1-4, 7" ${ro?'disabled':''} dir="ltr"></label>
   <label class="f">${t('result')}<select data-r="${i}" data-k="result" ${ro?'disabled':''}>${['conforming','minor','major','ofi'].map(x=>`<option value="${x}" ${r.result===x?'selected':''}>${resLabel(x)}</option>`).join('')}</select></label>
   <label class="f w2">${t('corrAct')}<textarea data-r="${i}" data-k="corrective_action" ${ro?'disabled':''}>${esc(r.corrective_action)}</textarea></label>
   <label class="f">${t('resp')}<input data-r="${i}" data-k="responsible" value="${esc(r.responsible)}" ${ro?'disabled':''}></label>
@@ -1139,7 +1138,7 @@ async function saveAudit(){
     const nextNo=()=>{const pre='CAR-'+carCode(+d.site_id,dep)+'-';let mx=0;used.forEach(n=>{if(n.startsWith(pre))mx=Math.max(mx,parseInt(n.slice(pre.length),10)||0);});const n=pre+String(mx+1).padStart(2,'0');used.push(n);return n;};
     for(const r of d.rows){
       sn++; if(!r.audit_point.trim()&&!r.id) continue;
-      const nonc=isNCres(r.result); const af=r.tpl?(r.audit_point+(r.comment?'\n'+r.comment:'')):(r.audit_point+(r.iso_refs?' (ref. '+r.iso_refs+')':''));
+      const nonc=isNCres(r.result); const af=r.tpl?(r.audit_point+(r.comment?'\n'+r.comment:'')):r.audit_point;
       const row={audit_id:aid,sn,audit_point:r.audit_point,iso_refs:r.iso_refs,result:r.result,comment:r.comment||null,section:r.section||null,corrective_action:r.corrective_action,responsible:r.responsible,due_date:r.due_date||null,car_no:r.car_no||null,photos:(r.photos&&r.photos.length?r.photos:null)};
       if(nonc&&!row.car_no){ row.car_no=nextNo(); }
       let fid=r.id; if(fid) await DB.update('findings',fid,row); else fid=(await DB.insert('findings',row)).id;
@@ -1594,7 +1593,7 @@ function docAudit(id){
   });
   const rowHtml=d=>{
     if(d.sec!=null) return `<tr class="secrow"><td colspan="6" class="v" style="font-weight:700;background:#eef2f3">${esc(d.sec)}</td></tr>`;
-    return `<tr><td style="text-align:center" class="v">${d.sn}</td><td class="v">${d.cont?'<i>(continued)</i>':esc(d.point)+(d.iso?' (ISO ref. '+esc(d.iso)+')':'')}${(!d.cont&&d.comment)?`<div style="margin-top:3px;font-weight:400">${esc(d.comment)}</div>`:''}${d.cont?'':photoStrip(d.ph)}</td><td class="v">${d.cont?'':esc(d.status)}</td><td class="v">${esc(d.action)}</td><td class="v">${d.cont?'':esc(d.resp)}</td><td class="v">${d.cont?'':fmt(d.due)}</td></tr>`;
+    return `<tr><td style="text-align:center" class="v">${d.sn}</td><td class="v">${d.cont?'<i>(continued)</i>':esc(d.point)}${(!d.cont&&d.comment)?`<div style="margin-top:3px;font-weight:400">${esc(d.comment)}</div>`:''}${d.cont?'':photoStrip(d.ph)}</td><td class="v">${d.cont?'':esc(d.status)}</td><td class="v">${esc(d.action)}</td><td class="v">${d.cont?'':esc(d.resp)}</td><td class="v">${d.cont?'':fmt(d.due)}</td></tr>`;
   };
   const sig=auditSig(a,true);
   const foot=(n,tot)=>`<div class="ftr pf"><span>Form code: ${FORM.audit[0]}</span><span>Version no:01</span><span style="text-align:right">Effective date: 18/10/2026<br>Page ${n} of ${tot}</span></div>`;
@@ -1760,7 +1759,7 @@ const SP_CSS=`
 .sp-empty{font-size:11.5px;color:#9aabb1;padding:3px 0 2px}
 @media(max-width:900px){.sp-pick{grid-template-columns:repeat(2,minmax(0,1fr))}.sp-hero{grid-template-columns:1fr}.sp-hright{border:0;padding:0;border-top:1px solid rgba(255,255,255,.15);padding-top:12px}.sp-board{grid-template-columns:repeat(2,minmax(0,1fr))}.sp-months{grid-template-columns:1fr}.sp-count{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:560px){.sp-pick{grid-template-columns:1fr}.sp-board{grid-template-columns:1fr}.sp-hgrid{grid-template-columns:1fr}}
-@media print{.sp-pick{display:none}.sp-hero{background:#0f3d4c!important;-webkit-print-color-adjust:exact;print-color-adjust:exact}.sp-chip,.sp-strip,.sp-car{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
+@media print{.sp-hbtn{display:none!important}.sp-pick{display:none}.sp-hero{background:#0f3d4c!important;-webkit-print-color-adjust:exact;print-color-adjust:exact}.sp-chip,.sp-strip,.sp-car{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
 `;
 function spChip(st){
   const c=SP_COL[st]||SP_COL.planned;

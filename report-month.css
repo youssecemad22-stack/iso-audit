@@ -15,8 +15,10 @@
 /* ================= the A4 page ================= */
 #rep-print{display:none}
 @media print{
-  #app,#toast{display:none !important}
-  #rep-print{display:block}
+  /* the monthly report hides the app only when the monthly report is what is being printed;
+     every other print path (audit report, CAR, audit plan, site plan) keeps #app on the page */
+  body.rp-print #app,body.rp-print #toast{display:none !important}
+  body.rp-print #rep-print{display:block}
   #rep-print .page{box-shadow:none}
 }
 @page{size:A4;margin:0}

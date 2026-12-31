@@ -97,6 +97,9 @@ table.t tr.click{cursor:pointer}table.t tr.click:hover{background:#f7fafb}
 .paper .ln{font-size:12.5px}
 @media print{
   body{background:#fff}
+  /* main>* carries a fade-in animation with fill-mode both: in print it never advances, so every
+     page printed at opacity 0. Print the settled state instead. */
+  main>*{animation:none!important;opacity:1!important;transform:none!important}
   .top,.doc-tools,.demo-bar,#toast,.noprint{display:none!important}
   main{padding:0;max-width:none}
   .paper-wrap{overflow:visible;padding-bottom:0}
