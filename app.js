@@ -1444,8 +1444,15 @@ function procPlanHtml(y,f){
     <div class="ftr pf"><span>Form code: EGN-FOR-QHSE-001-01</span><span>Version no:01</span><span style="text-align:right">Effective date: 18/10/2026<br>Page 1 of 1</span></div></div>`;
   }).join('');
 }
+/* plan year: open on a year that actually has plan rows, and remember the year he last chose */
+const PLAN_YEAR_KEY='audit_plan_year';
+function planYearSet(){ const pp=(D()&&D().process_plan||[]).filter(r=>r.year).map(r=>+r.year); const src=pp.length?pp:(D()&&D().audit_plan||[]).filter(r=>r.year).map(r=>+r.year); return [...new Set(src)].sort((a,b)=>a-b); }
+function planYearOpen(){ let saved=0; try{ saved=parseInt(localStorage.getItem(PLAN_YEAR_KEY),10)||0; }catch(e){ saved=0; } if(saved) return saved; const cq=qOf(today()).y, ys=planYearSet(); if(!ys.length||ys.indexOf(cq)>=0) return cq; const ahead=ys.filter(y=>y>cq); return ahead.length?ahead[0]:ys[ys.length-1]; }
+function planYearSave(y){ try{ localStorage.setItem(PLAN_YEAR_KEY,String(y)); }catch(e){} }
+function planYearList(cur,cqY){ const ys=planYearSet().concat([2026,cqY+1,cur]); return [...new Set(ys)].filter(v=>v).sort((a,b)=>a-b); }
+function planYearRange(cur,cqY){ const ys=planYearList(cur,cqY); const out=[]; for(let i=ys[0];i<=ys[ys.length-1];i++) out.push(i); return out; }
 function planView(){
-  const f=S.filters, y=S.planYear||qOf(today()).y, cq=qOf(today());
+  const f=S.filters, y=S.planYear||planYearOpen(), cq=qOf(today());
   const sites=scopedSites().filter(x=>!f.site||x.id==f.site), deps=scopedDeps().filter(d=>!f.dep||d.id==f.dep), pairs=planPairs();
   const yrs=[]; for(let i=Math.min(PLAN_START.y,...scopedSites().map(x=>siteStart(x.id).y));i<=Math.max(cq.y+1,y);i++) yrs.push(i);
   const bar=`<div class="card"><div class="row"><label class="f" style="max-width:120px">Year<select data-py="1">${yrs.map(v=>`<option ${v===y?'selected':''}>${v}</option>`).join('')}</select></label>
@@ -1462,7 +1469,7 @@ function planView(){
       sds.map(d=>`<tr><td class="dep">${esc(d.name)}</td>${[1,2,3,4].map(q=>planCellHtml(s,d,y,q)).join('')}</tr>`).join('');
   }).join('');
   const ppH=procPlanHtml(y,f);
-  if(ppH){ const yy=[]; for(let i=2026;i<=Math.max(cq.y+1,y);i++) yy.push(i);
+  if(ppH){ const yy=planYearRange(y,cq.y);
     return layout(`<div class="spread"><h1>${t('plan')}</h1><div class="row noprint"><label class="f" style="max-width:120px">Year<select data-py="1">${yy.map(v=>`<option ${v===y?'selected':''}>${v}</option>`).join('')}</select></label><button class="btn sec" data-a="print">Print / Save PDF</button></div></div><p class="s noprint" style="color:var(--mut);margin-top:0;max-width:760px">One row per process, one box per month. ${canPlan()?'Pick the status in each month box. Colors: Planned blue, InProgress amber, Done green, Postponed purple, Cancelled grey, Overdue red.':''}</p>${ppH}${rows?`<div class="card"><div class="scroll"><table class="t plan"><thead><tr><th class="depcol">${t('dept')}</th>${qh}</tr></thead><tbody>${rows}</tbody></table></div></div>`:''}<div class="err">${esc(S.err)}</div>`); }
   return layout(`<h1>${t('plan')}</h1><p class="s" style="color:var(--mut);margin-top:0;max-width:760px">One row per department, one column per quarter. ${canPlan()?'Pick the planned month in a quarter and it shows there; once the audit is entered, the day it was done replaces it.':''} Each site has its own tracking start quarter, set in Admin.</p>${bar}
   <div class="card"><div class="scroll"><table class="t plan"><thead><tr><th class="depcol">${t('dept')}</th>${qh}</tr></thead><tbody>${rows||`<tr><td colspan="5" class="empty">${t('none')}</td></tr>`}</tbody></table></div></div><div class="err">${esc(S.err)}</div>`);
@@ -2575,7 +2582,7 @@ document.addEventListener('change',e=>{
   if(el.dataset.sec){ const sc=repSections(); sc[el.dataset.sec]=!!el.checked; saveSections(); render(); return; }
   if(el.dataset.pq){ S.planQ=+el.value; render(); return; }
   if(el.dataset.pps){ const [sid,did,y,m]=el.dataset.pps.split('|').map(Number); const nx=el.value; (async()=>{ try{ const rec=(D().process_plan||[]).find(r=>r.site_id===sid&&r.department_id===did&&r.year===y&&r.month===m); if(rec&&!nx) await DB.remove('process_plan',rec.id); else if(rec) await DB.update('process_plan',rec.id,{status:nx}); else if(nx) await DB.insert('process_plan',{site_id:sid,department_id:did,year:y,month:m,status:nx}); await reload(); S.err=''; }catch(er){S.err=er.message;} render(); })(); return; }
-  if(el.dataset.py){ S.planYear=+el.value; render(); return; }
+  if(el.dataset.py){ S.planYear=+el.value; planYearSave(S.planYear); render(); return; }
   if(el.dataset.plan){ const [sid,did,y,q]=el.dataset.plan.split('|').map(Number); const v=el.value; (async()=>{ try{ const rec=(D().audit_plan||[]).find(r=>r.site_id===sid&&r.department_id===did&&r.year===y&&r.quarter===q); if(v&&(v<qStart(y,q)||v>qEnd(y,q))){ S.err='The date must be inside Q'+q+' '+y; render(); return; } if(rec&&!v) await DB.remove('audit_plan',rec.id); else if(rec) await DB.update('audit_plan',rec.id,{planned_date:v}); else if(v) await DB.insert('audit_plan',{site_id:sid,department_id:did,year:y,quarter:q,planned_date:v}); await reload(); S.err=''; toast(t('saved')); render(); }catch(er){S.err=er.message;render();} })(); return; }
   if(el.dataset.photo!=null&&el.files&&el.files.length){ const i=+el.dataset.photo; (async()=>{ const arr=[]; for(const f of el.files){ try{ arr.push(await readPhoto(f)); }catch(_){} } const r=S.draft&&S.draft.rows[i]; if(r){ r.photos=(r.photos||[]).concat(arr); render(); } })(); return; }
   if(el.dataset.logo&&el.files&&el.files[0]){ const id=el.dataset.logo, fr=new FileReader(); fr.onload=()=>{ const im=new Image(); im.onload=()=>{ const h=Math.min(120,im.height), w=Math.round(im.width*h/im.height), c=document.createElement('canvas'); c.width=w; c.height=h; const x=c.getContext('2d'); x.fillStyle='#fff'; x.fillRect(0,0,w,h); x.drawImage(im,0,0,w,h); const u=c.toDataURL('image/png'); (S.logoDraft=S.logoDraft||{})[id]=u; const pv=document.getElementById('lp'+id); if(pv) pv.src=u; }; im.src=fr.result; }; fr.readAsDataURL(el.files[0]); return; }
