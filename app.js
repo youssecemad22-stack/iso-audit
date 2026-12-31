@@ -1758,6 +1758,41 @@ const SP_CSS=`
 .sp-mh b{margin-inline-start:auto;font-size:11px;color:var(--mut);background:#eef2f3;border-radius:99px;padding:1px 7px;font-weight:600}
 .sp-empty{font-size:11.5px;color:#9aabb1;padding:3px 0 2px}
 @media(max-width:900px){.sp-pick{grid-template-columns:repeat(2,minmax(0,1fr))}.sp-hero{grid-template-columns:1fr}.sp-hright{border:0;padding:0;border-top:1px solid rgba(255,255,255,.15);padding-top:12px}.sp-board{grid-template-columns:repeat(2,minmax(0,1fr))}.sp-months{grid-template-columns:1fr}.sp-count{grid-template-columns:repeat(3,minmax(0,1fr))}}
+/* ---- print: the site plan prints as a document, not as a dashboard ---- */
+.sp-sheethead,.sp-sheetfoot{display:none}
+@media print{
+  @page{size:A4 portrait;margin:0}
+  body{margin:0!important}
+  main{margin:0!important;max-width:none!important;padding:0!important}
+  .spread,.sp-pick,.sp-hero,.sp-count,.sp-strip,.sp-ph,.err{display:none!important}
+  .sp-sheethead,.sp-sheetfoot{display:block!important}
+  .sp-card{box-shadow:none!important;border:0!important;background:#fff!important;padding:0 12mm!important;border-radius:0;break-inside:auto!important;page-break-inside:auto!important}
+  .sp-sheethead{padding:10mm 12mm 0}
+  .sp-scode{margin-left:auto;font-size:10.5px;white-space:nowrap}
+  .sp-card,.sp-card *{font-family:"Times New Roman",Times,serif!important}
+  .sp-smeta{display:flex;flex-wrap:wrap;gap:4px 18px;font-size:12px;border-bottom:1px solid #999;padding:0 0 6px;margin:0 0 8px}
+  .sp-smeta span{white-space:nowrap}
+  .sp-sheetfoot{display:flex!important;justify-content:space-between;font-size:11px;border-top:1px solid #999;margin-top:10px;padding-top:6px}
+  .sp-board{display:grid!important;grid-template-columns:repeat(4,minmax(0,1fr))!important;gap:7px;padding:0;align-items:start}
+  .sp-months{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:5px 6px;padding:0;align-items:start}
+  .sp-months>div{display:contents!important}
+  .sp-mb,.sp-q{margin:0 0 5px;box-sizing:border-box;width:100%;break-inside:avoid;page-break-inside:avoid}
+  .sp-card,.sp-card *{box-sizing:border-box}
+  .sp-q,.sp-mb{border:1px solid #999!important;background:#fff!important;box-shadow:none!important;border-radius:0;break-inside:avoid;page-break-inside:avoid}
+  .sp-q.now,.sp-mb.next{box-shadow:none!important;background:#fff!important;border-color:#333!important}
+  .sp-qh,.sp-mh{border-bottom:1px solid #999;margin-bottom:6px}
+  .sp-row{border-top:1px dotted #bbb;padding:2px 0}
+  .sp-row span.n{font-size:11px;line-height:1.25}
+  .sp-mb{padding:6px 8px 4px!important}
+  .sp-mh{margin-bottom:4px;padding-bottom:4px}
+  .sp-mh span{font-size:10px}
+  .sp-mh b{font-size:9.5px;padding:0 5px}
+  .sp-vnext,.sp-mh em{font-size:8.5px;padding:0 4px}
+  .sp-chip{border:1px solid rgba(0,0,0,.35);-webkit-print-color-adjust:exact;print-color-adjust:exact;font-size:9.5px;padding:0 5px;line-height:1.5}
+  .sp-vnext,.sp-mh em{border:1px solid #666;background:#fff!important;color:#000!important}
+  .sp-mh b{background:#fff!important;border:1px solid #bbb;color:#000}
+  .sp-empty{color:#666}
+}
 @media(max-width:560px){.sp-pick{grid-template-columns:1fr}.sp-board{grid-template-columns:1fr}.sp-hgrid{grid-template-columns:1fr}}
 @media print{.sp-hbtn{display:none!important}.sp-pick{display:none}.sp-hero{background:#0f3d4c!important;-webkit-print-color-adjust:exact;print-color-adjust:exact}.sp-chip,.sp-strip,.sp-car{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
 `;
@@ -1888,6 +1923,8 @@ function sitePlanView(){
     <p class="s" style="color:var(--mut);margin:0">${d.visit?('Annual Internal Audit Plan '+year+' &middot; '+d.ds.length+' processes &middot; '+d.months.length+' visits &middot; '+d.total+' audits'):('Annual Internal Audit Plan '+year+' &middot; '+d.ds.length+' processes &middot; '+d.total+' audits across the year')}</p></div>
     <div class="row noprint" style="align-items:center"><label class="f" style="max-width:110px">Year<select data-spy="1">${planYearRange(year,cq.y).map(v=>`<option ${v===year?'selected':''}>${v}</option>`).join('')}</select></label>
     <button class="btn sec" data-a="print">Print / PDF</button>${canAudit()?`<a class="btn acc" href="#/audit/new">+ ${t('newAudit')}</a>`:''}</div></div>
+  <div class="sp-sheethead">${hdrDoc('Annual Internal Audit Plan for the Year ('+year+') - ('+site.name+')',site)}
+    <div class="sp-smeta"><span>Site: ${esc(site.name)}</span><span>Year: ${year}</span><span>${d.ds.length} processes</span><span>${d.total} audits</span>${d.visit?'<span>'+d.months.length+' visits</span>':'<span>monthly</span>'}<span class="sp-scode">Form code: EGN-FOR-QHSE-001-01 &middot; Version no: 01 &middot; Effective date: 18/10/2026</span></div></div>
   <div class="sp-pick noprint">${pick}</div>
   <div class="sp-hero">
     <div>
@@ -1900,7 +1937,7 @@ function sitePlanView(){
   </div>
   <div class="card sp-count">${counters}</div>
   <div class="card sp-strip">${overHtml}<div class="sp-sep"></div>${dueHtml}<div class="sp-grp">All ${list.length} sites: ${gOver} overdue &middot; ${gDue} due in the next 30 days</div></div>
-  <div class="card"><div class="sp-ph"><div><b>${title}</b> <span style="margin-inline-start:6px">${sub}</span></div><div class="legend" style="margin:0">${spLegend()}</div></div>${body}</div>
+  <div class="card sp-card"><div class="sp-ph"><div><b>${title}</b> <span style="margin-inline-start:6px">${sub}</span></div><div class="legend" style="margin:0">${spLegend()}</div></div>${body}</div>
   <div class="err">${esc(S.err)}</div>`);
 }
 
