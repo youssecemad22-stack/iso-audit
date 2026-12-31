@@ -98,6 +98,7 @@ table.t tr.click{cursor:pointer}table.t tr.click:hover{background:#f7fafb}
 @media print{
   body{background:#fff!important}
   /* the printed plan sheet carries a clean header: logo on white, no frame, title on one line */
+  .pp-paper{border:0!important;border-radius:0!important;box-shadow:none!important}
   .pp-hdr{border:0!important;min-height:0!important;padding:0 0 7px!important;align-items:center}
   .pp-hdr img{height:44px;margin:0 18px 0 0}
   .pp-hdr h3{text-align:left;font-size:16.5px;line-height:1.3}
